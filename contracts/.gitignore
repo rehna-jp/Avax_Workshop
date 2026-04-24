@@ -1,0 +1,29 @@
+# Dependencies
+lib/
+
+# Forge build output
+out/
+
+# Forge cache
+cache/
+
+# Broadcast logs (scripts)
+broadcast/
+
+# Environment variables
+.env
+.env.*
+
+# Node (if you use scripts or frontend)
+node_modules/
+dist/
+coverage/
+
+# VS Code
+.vscode/
+
+# Mac / system files
+.DS_Store
+
+# Logs
+*.log
