@@ -4,217 +4,618 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>AVAX Workshop — Web3 Onboarding</title>
+
+<!--
+  ════════════════════════════════════════════════════════════
+  AVALANCHE WEB3 ONBOARDING WORKSHOP — FRONTEND dApp
+  ════════════════════════════════════════════════════════════
+  This single HTML file is the complete frontend for the workshop.
+  It uses:
+    • ethers.js  — talks to the blockchain (via CDN, no install needed)
+    • MetaMask   — signs transactions from the user's wallet
+    • Canvas API — draws the unique NFT art per token ID
+
+  HOW IT WORKS:
+    1. User connects MetaMask wallet
+    2. ethers.js creates a "provider" (read blockchain) + "signer" (write)
+    3. We attach the signer to our deployed smart contracts
+    4. Button clicks call contract functions → MetaMask asks user to confirm
+    5. Events update the UI after tx confirms
+
+  DEPLOYED CONTRACTS (Avalanche Fuji Testnet):
+    NFT Faucet : 0x588675cC5357b57F1659eE4e0f6e881a47A1c3db
+    Attendance : 0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984
+  ════════════════════════════════════════════════════════════
+-->
+
+<!-- Google Fonts — Syne (display) + Instrument Sans (body) + JetBrains Mono -->
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<!-- ethers.js v6 — the library that lets us talk to Avalanche -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+
 <style>
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --r:#E84142; --r2:#FF6B6B; --bg:#08090C; --bg2:#0E1018; --bg3:#141720;
-  --line:rgba(255,255,255,0.07); --line2:rgba(232,65,66,0.22);
-  --txt:#F0F0EC; --txt2:#6E7280; --txt3:#3A3D4E;
-  --green:#1DB954; --amber:#F5A623;
-  --display:'Bebas Neue',sans-serif;
-  --body:'DM Sans',sans-serif;
-  --mono:'DM Mono',monospace;
+/* ── RESET & BASE ──────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  /* Avalanche brand colours */
+  --red:       #E84142;
+  --red-dim:   rgba(232, 65, 66, 0.15);
+  --red-line:  rgba(232, 65, 66, 0.25);
+
+  /* Surface colours — deep dark palette */
+  --bg:        #060709;
+  --surface:   #0D0F14;
+  --surface2:  #131620;
+  --surface3:  #1A1E2A;
+
+  /* Text */
+  --txt:       #EEEEF0;
+  --txt2:      #686B7A;
+  --txt3:      #30333F;
+
+  /* Utility */
+  --green:     #16A34A;
+  --green-dim: rgba(22, 163, 74, 0.12);
+  --amber:     #D97706;
+  --border:    rgba(255, 255, 255, 0.06);
+
+  /* Fonts */
+  --display: 'Syne', sans-serif;
+  --body:    'Instrument Sans', sans-serif;
+  --mono:    'JetBrains Mono', monospace;
 }
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--txt);font-family:var(--body);font-size:15px;line-height:1.6;min-height:100vh;overflow-x:hidden}
 
-/* grain overlay */
-body::after{content:'';position:fixed;inset:0;opacity:.035;pointer-events:none;z-index:999;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E")}
+html { scroll-behavior: smooth; }
 
-/* ── NAV ── */
-nav{display:flex;align-items:center;justify-content:space-between;padding:18px 48px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(8,9,12,0.9);backdrop-filter:blur(20px);z-index:50}
-.logo{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:22px;letter-spacing:1px;color:#fff}
-.logo svg{width:30px;height:30px}
-.wpill{display:flex;align-items:center;gap:8px;padding:9px 18px;border:1px solid var(--line2);border-radius:100px;background:transparent;color:var(--r);font-family:var(--body);font-size:13px;font-weight:500;cursor:pointer;transition:background .15s}
-.wpill:hover{background:rgba(232,65,66,0.08)}
-.wpill.on{color:var(--green);border-color:rgba(29,185,84,0.3)}
-.wpill.on:hover{background:rgba(29,185,84,0.06)}
-.wdot{width:7px;height:7px;border-radius:50%;background:var(--r);animation:blink 2s infinite}
-.wdot.on{background:var(--green);animation:none}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+body {
+  background: var(--bg);
+  color: var(--txt);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
 
-/* ── HERO ── */
-.hero{position:relative;padding:72px 48px 52px;overflow:hidden}
-.hero-bg{position:absolute;bottom:0;left:0;right:0;height:260px;opacity:.07;pointer-events:none}
-.hero-inner{position:relative;z-index:1;max-width:660px}
-.eyebrow{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border:1px solid var(--line2);border-radius:4px;font-family:var(--mono);font-size:11px;color:var(--r);letter-spacing:.6px;margin-bottom:22px}
-.eyebrow-dot{width:5px;height:5px;border-radius:50%;background:var(--r)}
-h1{font-family:var(--display);font-size:clamp(54px,8vw,90px);line-height:.93;letter-spacing:2px;color:#fff;margin-bottom:20px}
-h1 em{color:var(--r);font-style:normal}
-.hero-desc{font-size:15px;color:var(--txt2);max-width:440px;line-height:1.8;margin-bottom:40px}
+/* subtle grain texture overlay */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: .028; pointer-events: none; z-index: 999;
+}
 
-/* stat bar */
-.stats{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:56px}
-.stat{padding:16px 28px;border-right:1px solid var(--line)}
-.stat:last-child{border-right:none}
-.sn{font-family:var(--display);font-size:38px;color:#fff;line-height:1;margin-bottom:3px}
-.sl{font-family:var(--mono);font-size:10px;color:var(--txt3);text-transform:uppercase;letter-spacing:1.2px}
-.live{display:flex;align-items:center;gap:8px;padding:16px 20px}
-.lpip{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(29,185,84,.5);animation:ripple 2s infinite}
-@keyframes ripple{0%{box-shadow:0 0 0 0 rgba(29,185,84,.4)}70%{box-shadow:0 0 0 9px rgba(29,185,84,0)}100%{box-shadow:0 0 0 0 rgba(29,185,84,0)}}
-.ltxt{font-family:var(--mono);font-size:11px;color:var(--txt2)}
+/* ── NAVIGATION ────────────────────────────────────────── */
+nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 48px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0;
+  background: rgba(6, 7, 9, 0.92);
+  backdrop-filter: blur(20px);
+  z-index: 50;
+}
 
-/* ── TABS ── */
-.tabnav{display:flex;border-bottom:1px solid var(--line);padding:0 48px}
-.tab{padding:14px 0;margin-right:40px;border:none;background:transparent;font-family:var(--body);font-size:14px;font-weight:500;color:var(--txt2);cursor:pointer;position:relative;transition:color .2s;letter-spacing:.2px}
-.tab::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:2px;background:var(--r);transform:scaleX(0);transition:transform .2s}
-.tab.on{color:#fff}.tab.on::after{transform:scaleX(1)}
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--display);
+  font-size: 18px; font-weight: 800;
+  letter-spacing: -.3px; color: #fff;
+}
 
-/* ── PANELS ── */
-.panels{padding:48px 48px 80px}
-.panel{display:none}
-.panel.on{display:grid;gap:28px;grid-template-columns:1fr 1fr}
+/* Avalanche "A" logo built with CSS */
+.logo-mark {
+  width: 30px; height: 30px;
+  position: relative; flex-shrink: 0;
+}
+.logo-mark svg { width: 30px; height: 30px; }
 
-/* ── NFT CARD ── */
-.nft-card{background:var(--bg2);border:1px solid var(--line);border-radius:20px;overflow:hidden;transition:border-color .2s}
-.nft-card:hover{border-color:var(--line2)}
-.art-zone{position:relative;height:230px;overflow:hidden;display:flex;align-items:center;justify-content:center}
-.art-zone canvas{position:absolute;inset:0;width:100%;height:100%}
-.art-badge{position:absolute;top:14px;left:14px;font-family:var(--mono);font-size:10px;background:rgba(8,9,12,.7);border:1px solid var(--line2);color:var(--r);padding:4px 10px;border-radius:4px;letter-spacing:.5px;backdrop-filter:blur(8px)}
-.art-id{position:absolute;bottom:12px;right:14px;font-family:var(--display);font-size:32px;color:rgba(255,255,255,.07);letter-spacing:1px}
-.nft-body{padding:20px}
-.nft-name{font-family:var(--display);font-size:24px;letter-spacing:.5px;color:#fff;margin-bottom:4px}
-.nft-sub{font-size:12px;color:var(--txt2);margin-bottom:14px;font-family:var(--mono)}
-.traits{display:flex;flex-wrap:wrap;gap:6px}
-.trait{font-size:10px;font-family:var(--mono);padding:4px 9px;border-radius:4px;border:1px solid var(--line);color:var(--txt2)}
+/* wallet connect pill button */
+.wallet-btn {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 20px;
+  border: 1px solid var(--red-line);
+  border-radius: 100px;
+  background: transparent;
+  color: var(--red);
+  font-family: var(--body); font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.wallet-btn:hover { background: var(--red-dim); }
 
-/* ── ACTION CARD ── */
-.ac{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:28px;display:flex;flex-direction:column}
-.ac-eye{font-family:var(--mono);font-size:10px;color:var(--r);letter-spacing:1px;text-transform:uppercase;margin-bottom:10px}
-.ac-title{font-family:var(--display);font-size:30px;letter-spacing:.5px;color:#fff;margin-bottom:8px;line-height:1.1}
-.ac-desc{font-size:13px;color:var(--txt2);line-height:1.75;margin-bottom:22px}
-.netbox{display:flex;align-items:center;gap:8px;background:rgba(245,166,35,.05);border:1px solid rgba(245,166,35,.18);border-radius:8px;padding:9px 13px;font-size:11px;color:#fbbf24;margin-bottom:18px;font-family:var(--mono)}
-.drow{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:12px}
-.drow:last-of-type{border-bottom:none}
-.dk{color:var(--txt2)}.dv{color:var(--txt);font-family:var(--mono);font-size:11px}
-.dv.g{color:var(--green)}.dv.r{color:var(--r)}.dv.a{color:var(--amber)}
-.divider{height:1px;background:var(--line);margin:22px 0}
+/* connected state — green */
+.wallet-btn.connected {
+  color: var(--green);
+  border-color: rgba(22, 163, 74, 0.3);
+}
+.wallet-btn.connected:hover { background: var(--green-dim); }
 
-/* CTA button */
-.cta{display:block;width:100%;margin-top:22px;padding:17px;background:var(--r);border:none;border-radius:10px;color:#fff;font-family:var(--display);font-size:20px;letter-spacing:1.5px;cursor:pointer;transition:background .15s,transform .1s,opacity .15s;position:relative;overflow:hidden}
-.cta::before{content:'';position:absolute;top:0;left:-100%;width:55%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.13),transparent);transition:left .5s}
-.cta:hover:not(:disabled)::before{left:120%}
-.cta:hover:not(:disabled){background:#c53030}
-.cta:active:not(:disabled){transform:scale(.98)}
-.cta:disabled{opacity:.35;cursor:not-allowed}
-.cta.ok{background:var(--green)}
-.cta.spin{opacity:.65}
+/* pulsing status dot */
+.w-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red);
+  animation: pulse-red 2s infinite;
+}
+.w-dot.on { background: var(--green); animation: none; }
 
-/* status box */
-.sbox{display:none;margin-top:12px;padding:12px 14px;border-radius:8px;font-size:12px;line-height:1.6;gap:8px;align-items:flex-start}
-.sbox.show{display:flex}
-.sbox.err{background:rgba(232,65,66,.07);border:1px solid rgba(232,65,66,.2);color:#f87171}
-.sbox.ok{background:rgba(29,185,84,.07);border:1px solid rgba(29,185,84,.2);color:#4ade80}
-.sbox.inf{background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.2);color:#a5b4fc}
-.sico{flex-shrink:0;width:15px;height:15px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;margin-top:1px}
-.sbox.err .sico{background:rgba(248,113,113,.2);color:#f87171}
-.sbox.ok .sico{background:rgba(74,222,128,.2);color:#4ade80}
-.sbox.inf .sico{background:rgba(165,180,252,.2);color:#a5b4fc}
-.txlink{color:inherit;font-family:var(--mono);font-size:10px;text-decoration:underline}
+@keyframes pulse-red {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: .3; }
+}
 
-/* steps */
-.steps{display:flex;flex-direction:column;gap:12px}
-.step{display:flex;gap:12px;align-items:flex-start}
-.snum{width:22px;height:22px;flex-shrink:0;border:1px solid var(--line2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-family:var(--mono);color:var(--r);margin-top:2px}
-.stxt{font-size:12px;color:var(--txt2);line-height:1.65}
-code{font-family:var(--mono);font-size:10px;color:var(--r)}
+/* ── HERO SECTION ──────────────────────────────────────── */
+.hero {
+  position: relative;
+  padding: 80px 48px 56px;
+  overflow: hidden;
+}
 
-/* ── FAUCET EXTRAS ── */
-.tok-visual{background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:24px;display:flex;flex-direction:column;gap:16px}
-.tok-top{display:flex;align-items:center;gap:14px}
-.tok-orb{width:48px;height:48px;border-radius:50%;border:1px solid var(--line2);background:radial-gradient(circle at 35% 35%,rgba(232,65,66,.25),rgba(232,65,66,.03));display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
-.tok-name{font-size:15px;font-weight:500;color:#fff}
-.tok-sym{font-size:11px;color:var(--txt2);font-family:var(--mono)}
-.tok-bal{font-family:var(--display);font-size:44px;color:#fff;line-height:1;letter-spacing:1px}
-.tok-bal span{font-family:var(--body);font-size:14px;color:var(--txt2);margin-left:4px}
-.cdwrap{display:flex;flex-direction:column;gap:6px}
-.cdtop{display:flex;justify-content:space-between;font-size:10px;color:var(--txt3);font-family:var(--mono)}
-.cdbar{height:3px;background:rgba(255,255,255,.05);border-radius:2px;overflow:hidden}
-.cdfill{height:100%;background:var(--green);border-radius:2px;transition:width 1s linear}
+/* large SVG mountain silhouette in the background */
+.hero-mountains {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 280px; opacity: .055; pointer-events: none;
+}
 
-.under-hood{background:var(--bg3);border:1px solid var(--line);border-radius:14px;padding:20px}
-.uh-label{font-family:var(--mono);font-size:10px;color:var(--txt3);letter-spacing:1px;margin-bottom:14px}
+.hero-inner { position: relative; z-index: 1; max-width: 680px; }
 
-/* confetti */
-.cf{position:fixed;width:8px;height:8px;top:-10px;border-radius:1px;pointer-events:none;z-index:9999;animation:cffall linear forwards}
-@keyframes cffall{to{transform:translateY(110vh) rotate(900deg);opacity:0}}
+/* small label pill above the heading */
+.label-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 12px;
+  border: 1px solid var(--red-line);
+  border-radius: 4px;
+  font-family: var(--mono); font-size: 11px;
+  color: var(--red); letter-spacing: .5px;
+  margin-bottom: 24px;
+}
+.pill-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--red); }
 
-/* responsive */
-@media(max-width:800px){
-  nav,.hero,.tabnav,.panels{padding-left:20px;padding-right:20px}
-  .panel.on{grid-template-columns:1fr}
-  .stats{flex-wrap:wrap}
+h1 {
+  font-family: var(--display);
+  font-size: clamp(52px, 7.5vw, 88px);
+  font-weight: 800;
+  line-height: .92; letter-spacing: -2px;
+  color: #fff; margin-bottom: 22px;
+}
+h1 em { color: var(--red); font-style: normal; }
+
+.hero-desc {
+  font-size: 15px; color: var(--txt2);
+  max-width: 460px; line-height: 1.8;
+  margin-bottom: 44px;
+}
+
+/* ── LIVE STATS BAR ────────────────────────────────────── */
+/*
+  These numbers update every 8 seconds by calling the contracts:
+    • totalMinted()    → how many NFTs have been minted so far
+    • faucetBalance()  → how many SESSION tokens remain
+*/
+.stats-bar {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 64px;
+}
+.stat-block {
+  padding: 16px 28px;
+  border-right: 1px solid var(--border);
+}
+.stat-block:last-child { border-right: none; }
+.stat-num {
+  font-family: var(--display);
+  font-size: 36px; font-weight: 800;
+  color: #fff; line-height: 1;
+  margin-bottom: 4px;
+}
+.stat-lbl {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--txt3); text-transform: uppercase; letter-spacing: 1.2px;
+}
+
+/* live indicator with ripple animation */
+.live-block {
+  display: flex; align-items: center; gap: 8px;
+  padding: 16px 22px;
+}
+.live-pip {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 0 rgba(22,163,74,.5);
+  animation: ripple 2s infinite;
+}
+@keyframes ripple {
+  0%   { box-shadow: 0 0 0 0   rgba(22,163,74,.4); }
+  70%  { box-shadow: 0 0 0 9px rgba(22,163,74,0);  }
+  100% { box-shadow: 0 0 0 0   rgba(22,163,74,0);  }
+}
+.live-txt { font-family: var(--mono); font-size: 11px; color: var(--txt2); }
+
+/* ── TAB NAVIGATION ────────────────────────────────────── */
+.tab-nav {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  padding: 0 48px;
+}
+.tab-btn {
+  padding: 14px 0; margin-right: 40px;
+  border: none; background: transparent;
+  font-family: var(--body); font-size: 14px; font-weight: 500;
+  color: var(--txt2); cursor: pointer;
+  position: relative; transition: color .2s;
+}
+/* animated underline on active tab */
+.tab-btn::after {
+  content: '';
+  position: absolute; bottom: -1px; left: 0; right: 0;
+  height: 2px; background: var(--red);
+  transform: scaleX(0); transition: transform .2s;
+}
+.tab-btn.active { color: #fff; }
+.tab-btn.active::after { transform: scaleX(1); }
+
+/* ── PANELS ─────────────────────────────────────────────── */
+.panels { padding: 48px 48px 80px; }
+.panel { display: none; }
+.panel.active { display: grid; gap: 28px; grid-template-columns: 1fr 1fr; }
+
+@media (max-width: 820px) {
+  nav, .hero, .tab-nav, .panels { padding-left: 20px; padding-right: 20px; }
+  .panel.active { grid-template-columns: 1fr; }
+  .stats-bar { flex-wrap: wrap; }
+}
+
+/* ── NFT ART CARD ──────────────────────────────────────── */
+/*
+  The NFT art is drawn procedurally using the Canvas API.
+  Each token ID seeds a unique star pattern + aurora tint.
+  The Avalanche "A" mountain shape is drawn in the center.
+*/
+.nft-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  transition: border-color .25s;
+}
+.nft-card:hover { border-color: var(--red-line); }
+
+.art-zone {
+  position: relative; height: 240px;
+  overflow: hidden; display: flex;
+  align-items: center; justify-content: center;
+  background: #050608;
+}
+.art-zone canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+}
+
+/* floating badge on the art */
+.art-badge {
+  position: absolute; top: 14px; left: 14px;
+  font-family: var(--mono); font-size: 10px;
+  background: rgba(6,7,9,.75);
+  border: 1px solid var(--red-line);
+  color: var(--red); padding: 4px 10px;
+  border-radius: 4px; letter-spacing: .5px;
+  backdrop-filter: blur(8px);
+}
+
+/* ghost token ID watermark */
+.art-token-id {
+  position: absolute; bottom: 12px; right: 14px;
+  font-family: var(--display); font-size: 34px; font-weight: 800;
+  color: rgba(255,255,255,.05); letter-spacing: 1px;
+  pointer-events: none;
+}
+
+.nft-meta { padding: 20px; }
+.nft-name {
+  font-family: var(--display); font-size: 22px; font-weight: 800;
+  letter-spacing: -.3px; color: #fff; margin-bottom: 4px;
+}
+.nft-sub {
+  font-size: 11px; color: var(--txt2);
+  font-family: var(--mono); margin-bottom: 14px;
+}
+.traits { display: flex; flex-wrap: wrap; gap: 6px; }
+.trait {
+  font-size: 10px; font-family: var(--mono);
+  padding: 4px 9px; border-radius: 4px;
+  border: 1px solid var(--border); color: var(--txt2);
+}
+
+/* ── ACTION CARD (used for both panels) ────────────────── */
+.action-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px;
+  display: flex; flex-direction: column;
+}
+
+.ac-eye {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--red); letter-spacing: 1px;
+  text-transform: uppercase; margin-bottom: 10px;
+}
+.ac-title {
+  font-family: var(--display); font-size: 28px; font-weight: 800;
+  letter-spacing: -.3px; color: #fff;
+  line-height: 1.05; margin-bottom: 10px;
+}
+.ac-desc {
+  font-size: 13px; color: var(--txt2);
+  line-height: 1.8; margin-bottom: 22px;
+}
+
+/* warning box — reminds users to switch network */
+.net-warn {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(217,119,6,.05);
+  border: 1px solid rgba(217,119,6,.2);
+  border-radius: 8px; padding: 9px 14px;
+  font-family: var(--mono); font-size: 11px;
+  color: #fbbf24; margin-bottom: 20px;
+}
+
+/* data rows — show contract info */
+.drow {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.drow:last-of-type { border-bottom: none; }
+.dk { color: var(--txt2); }
+.dv { color: var(--txt); font-family: var(--mono); font-size: 11px; }
+.dv.green { color: #4ade80; }
+.dv.red   { color: var(--red); }
+.dv.amber { color: #fbbf24; }
+
+.divider { height: 1px; background: var(--border); margin: 22px 0; }
+
+/* ── CTA BUTTON ────────────────────────────────────────── */
+/*
+  The shimmer effect is a CSS-only pseudo-element trick:
+  a diagonal white band that slides across on hover.
+*/
+.cta-btn {
+  display: block; width: 100%; margin-top: 22px;
+  padding: 17px;
+  background: var(--red);
+  border: none; border-radius: 10px;
+  color: #fff;
+  font-family: var(--display); font-size: 20px; font-weight: 800;
+  letter-spacing: .5px;
+  cursor: pointer;
+  transition: background .15s, transform .1s, opacity .15s;
+  position: relative; overflow: hidden;
+}
+.cta-btn::before {
+  content: '';
+  position: absolute; top: 0; left: -100%; width: 55%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.14), transparent);
+  transition: left .5s;
+}
+.cta-btn:hover:not(:disabled)::before { left: 120%; }
+.cta-btn:hover:not(:disabled)  { background: #c53030; }
+.cta-btn:active:not(:disabled) { transform: scale(.98); }
+.cta-btn:disabled { opacity: .35; cursor: not-allowed; }
+.cta-btn.success  { background: var(--green); }
+
+/* ── STATUS MESSAGES ───────────────────────────────────── */
+/*
+  Shows feedback after each transaction:
+    • inf = blue  (pending / waiting)
+    • ok  = green (success)
+    • err = red   (error)
+*/
+.status {
+  display: none; margin-top: 12px;
+  padding: 12px 14px; border-radius: 8px;
+  font-size: 12px; line-height: 1.65;
+  gap: 8px; align-items: flex-start;
+}
+.status.show { display: flex; }
+.status.inf { background: rgba(99,102,241,.07); border: 1px solid rgba(99,102,241,.2); color: #a5b4fc; }
+.status.ok  { background: rgba(74,222,128,.07); border: 1px solid rgba(74,222,128,.2); color: #4ade80; }
+.status.err { background: rgba(232,65,66,.07);  border: 1px solid rgba(232,65,66,.2);  color: #f87171; }
+.status-ico {
+  flex-shrink: 0; width: 15px; height: 15px;
+  border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 8px; font-weight: 700;
+  margin-top: 1px;
+}
+.status.inf .status-ico { background: rgba(165,180,252,.2); color: #a5b4fc; }
+.status.ok  .status-ico { background: rgba(74,222,128,.2);  color: #4ade80; }
+.status.err .status-ico { background: rgba(248,113,113,.2); color: #f87171; }
+.tx-link { color: inherit; font-family: var(--mono); font-size: 10px; text-decoration: underline; }
+
+/* ── HOW IT WORKS STEPS ────────────────────────────────── */
+.steps { display: flex; flex-direction: column; gap: 12px; }
+.step  { display: flex; gap: 12px; align-items: flex-start; }
+.step-n {
+  width: 22px; height: 22px; flex-shrink: 0;
+  border: 1px solid var(--red-line); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-family: var(--mono); color: var(--red);
+  margin-top: 2px;
+}
+.step-t { font-size: 12px; color: var(--txt2); line-height: 1.65; }
+code { font-family: var(--mono); font-size: 10px; color: var(--red); }
+
+/* ── FAUCET TOKEN DISPLAY ──────────────────────────────── */
+.token-visual {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px; padding: 20px;
+  margin-bottom: 22px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.tok-top { display: flex; align-items: center; gap: 14px; }
+.tok-orb {
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 1px solid var(--red-line);
+  background: radial-gradient(circle at 35% 35%, rgba(232,65,66,.22), rgba(232,65,66,.03));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; flex-shrink: 0;
+}
+.tok-name { font-size: 15px; font-weight: 600; color: #fff; }
+.tok-sym  { font-size: 11px; color: var(--txt2); font-family: var(--mono); }
+
+/* big balance number */
+.tok-bal {
+  font-family: var(--display); font-size: 44px; font-weight: 800;
+  color: #fff; line-height: 1; letter-spacing: -1px;
+}
+.tok-bal span { font-family: var(--body); font-size: 14px; color: var(--txt2); margin-left: 6px; }
+
+/* cooldown progress bar */
+.cd-wrap  { display: flex; flex-direction: column; gap: 6px; }
+.cd-top   { display: flex; justify-content: space-between; font-size: 10px; color: var(--txt3); font-family: var(--mono); }
+.cd-track { height: 3px; background: rgba(255,255,255,.05); border-radius: 2px; overflow: hidden; }
+.cd-fill  { height: 100%; background: var(--green); border-radius: 2px; transition: width 1s linear; }
+
+/* under the hood box */
+.hood-box {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 14px; padding: 20px;
+}
+.hood-lbl {
+  font-family: var(--mono); font-size: 10px; color: var(--txt3);
+  letter-spacing: 1px; text-transform: uppercase; margin-bottom: 14px;
+}
+
+/* ── CONFETTI PIECES ───────────────────────────────────── */
+/* spawned by JS when someone successfully mints an NFT */
+.cf {
+  position: fixed; border-radius: 1px;
+  top: -10px; pointer-events: none; z-index: 9999;
+  animation: cf-fall linear forwards;
+}
+@keyframes cf-fall {
+  to { transform: translateY(110vh) rotate(900deg); opacity: 0; }
 }
 </style>
 </head>
 <body>
 
-<!-- NAV -->
+<!-- ════════════════════════════════════════════════════════
+     NAVIGATION
+     ════════════════════════════════════════════════════════ -->
 <nav>
   <div class="logo">
-    <svg viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M8 23H4L15 7L26 23H22L15 11.5L8 23Z" fill="#E84142"/>
-      <path d="M13.5 23H17L15 19.5L13 23H11L15 15L19 23H16.5L15 20.5L13.5 23Z" fill="white" opacity=".6"/>
-    </svg>
+    <!-- Avalanche "A" logo — two triangles forming the iconic shape -->
+    <div class="logo-mark">
+      <svg viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 24H4L15 6L26 24H22L15 10.5L8 24Z" fill="#E84142"/>
+        <path d="M13 24H17.5L15 20L12.5 24H10L15 14L20 24H17L15 21.5L13 24Z" fill="white" opacity=".55"/>
+      </svg>
+    </div>
     AVAX BUILDERS
   </div>
-  <button class="wpill" id="wbtn" onclick="connectWallet()">
-    <div class="wdot" id="wdot"></div>
-    <span id="wlabel">Connect Wallet</span>
+
+  <!--
+    Connect Wallet button
+    onclick → connectWallet() → asks MetaMask for permission
+    Once connected, shows shortened address e.g. "0x1234…abcd"
+  -->
+  <button class="wallet-btn" id="walletBtn" onclick="connectWallet()">
+    <div class="w-dot" id="walletDot"></div>
+    <span id="walletLabel">Connect Wallet</span>
   </button>
 </nav>
 
-<!-- HERO -->
+<!-- ════════════════════════════════════════════════════════
+     HERO
+     ════════════════════════════════════════════════════════ -->
 <section class="hero">
-  <svg class="hero-bg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
-    <path d="M0,260 L130,100 L260,180 L400,50 L540,170 L660,15 L800,145 L930,65 L1080,185 L1200,90 L1200,260Z" fill="#E84142"/>
-    <path d="M0,260 L180,150 L320,210 L480,90 L620,185 L760,40 L900,130 L1060,75 L1200,150 L1200,260Z" fill="#FF2C2C" opacity=".35"/>
+  <!-- decorative mountain SVG in the background -->
+  <svg class="hero-mountains" viewBox="0 0 1200 280" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+    <path d="M0,280 L120,100 L240,185 L380,45 L520,168 L650,12 L790,148 L920,62 L1060,188 L1200,88 L1200,280Z" fill="#E84142"/>
+    <path d="M0,280 L170,155 L310,215 L460,95 L600,190 L740,38 L880,128 L1020,72 L1200,148 L1200,280Z" fill="#FF2C2C" opacity=".3"/>
   </svg>
+
   <div class="hero-inner">
-    <div class="eyebrow"><div class="eyebrow-dot"></div>FUJI TESTNET · CHAIN ID 43113</div>
+    <div class="label-pill">
+      <div class="pill-dot"></div>
+      AVALANCHE FUJI TESTNET · CHAIN ID 43113
+    </div>
+
     <h1>BUILD ON<br><em>AVALANCHE</em></h1>
-    <p class="hero-desc">Your first smart contract is already deployed. Connect MetaMask, mint your proof of attendance, and claim demo tokens — all live on-chain.</p>
-    <div class="stats">
-      <div class="stat">
-        <div class="sn" id="totalMinted">—</div>
-        <div class="sl">NFTs Minted</div>
+
+    <p class="hero-desc">
+      Your first smart contracts are deployed and live on Fuji testnet.
+      Connect MetaMask, mint your proof of attendance NFT, and claim
+      free SESSION tokens — everything happens on-chain.
+    </p>
+
+    <!--
+      LIVE COUNTERS
+      These update every 8 seconds by reading from the contracts:
+        nftContract.totalMinted()    → id="totalMinted"
+        faucetContract.faucetBalance() → id="faucetSupply"
+    -->
+    <div class="stats-bar">
+      <div class="stat-block">
+        <div class="stat-num" id="totalMinted">—</div>
+        <div class="stat-lbl">NFTs Minted</div>
       </div>
-      <div class="stat">
-        <div class="sn" id="faucetSupply">—</div>
-        <div class="sl">Tokens Left</div>
+      <div class="stat-block">
+        <div class="stat-num" id="faucetSupply">—</div>
+        <div class="stat-lbl">Tokens Left</div>
       </div>
-      <div class="live">
-        <div class="lpip"></div>
-        <div class="ltxt">LIVE ON-CHAIN</div>
+      <div class="live-block">
+        <div class="live-pip"></div>
+        <div class="live-txt">LIVE ON-CHAIN</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- TABS -->
-<div class="tabnav">
-  <button class="tab on" id="t-nft" onclick="switchTab('nft')">Attendance NFT</button>
-  <button class="tab" id="t-faucet" onclick="switchTab('faucet')">Token Faucet</button>
+<!-- ════════════════════════════════════════════════════════
+     TAB NAVIGATION
+     switchTab('nft') or switchTab('faucet') toggles panels
+     ════════════════════════════════════════════════════════ -->
+<div class="tab-nav">
+  <button class="tab-btn active" id="tab-nft"    onclick="switchTab('nft')">Attendance NFT</button>
+  <button class="tab-btn"        id="tab-faucet" onclick="switchTab('faucet')">Token Faucet</button>
 </div>
 
-<!-- PANELS -->
+<!-- ════════════════════════════════════════════════════════
+     PANELS
+     ════════════════════════════════════════════════════════ -->
 <div class="panels">
 
-  <!-- ── NFT PANEL ── -->
-  <div class="panel on" id="p-nft">
+  <!-- ══════════════════════════════════════
+       NFT PANEL
+       Left  → NFT art preview card
+       Right → mint action card
+       ══════════════════════════════════════ -->
+  <div class="panel active" id="panel-nft">
 
-    <!-- NFT art preview -->
+    <!-- NFT Preview Card -->
     <div class="nft-card">
+      <!--
+        Canvas Art Zone
+        drawNFT(tokenId) is called on load and after each mint.
+        It uses a seeded RNG based on the token ID to generate
+        unique star patterns, aurora colours, and mountain shapes.
+      -->
       <div class="art-zone">
         <canvas id="nftCanvas"></canvas>
         <div class="art-badge">AVAX-POAP · ERC-721</div>
-        <div class="art-id" id="artId">#?</div>
+        <div class="art-token-id" id="artId">#?</div>
       </div>
-      <div class="nft-body">
+
+      <div class="nft-meta">
         <div class="nft-name">Avalanche Builder <span id="cardNum">#?</span></div>
         <div class="nft-sub">Web3 Onboarding · 2025 · Fuji C-Chain</div>
         <div class="traits">
@@ -226,323 +627,479 @@ code{font-family:var(--mono);font-size:10px;color:var(--r)}
       </div>
     </div>
 
-    <!-- Mint action -->
-    <div class="ac">
+    <!-- Mint Action Card -->
+    <div class="action-card">
       <div class="ac-eye">ERC-721 · Non-Fungible Token</div>
       <div class="ac-title">MINT YOUR PROOF OF ATTENDANCE</div>
-      <p class="ac-desc">One NFT per wallet. Your certificate lives on Avalanche permanently — no one can take it away from you.</p>
+      <p class="ac-desc">
+        One NFT per wallet. Your certificate is stored permanently on
+        Avalanche — no one can modify or take it away from you.
+      </p>
 
-      <div class="netbox">⚠&nbsp; MetaMask must be on Avalanche Fuji Testnet</div>
+      <!-- Network reminder -->
+      <div class="net-warn">⚠&nbsp; MetaMask must be on Avalanche Fuji Testnet</div>
 
-      <div class="drow"><span class="dk">Contract</span><span class="dv" id="nftAddr">Not deployed yet</span></div>
-      <div class="drow"><span class="dk">Your wallet</span><span class="dv" id="wDisp1">—</span></div>
-      <div class="drow"><span class="dk">Already minted?</span><span class="dv" id="hasMintedD">—</span></div>
-      <div class="drow"><span class="dk">Minting status</span><span class="dv" id="mintOpenD">—</span></div>
+      <!--
+        Contract info rows
+        These are populated by refreshNFTState() after wallet connects:
+          • nftContract.hasMinted(userAddr) → already minted?
+          • nftContract.mintingOpen()       → can we mint right now?
+      -->
+      <div class="drow">
+        <span class="dk">Contract</span>
+        <span class="dv" id="nftAddr">0x4DEa…c984</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Your wallet</span>
+        <span class="dv" id="walletDisp1">—</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Already minted?</span>
+        <span class="dv" id="hasMintedD">—</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Minting status</span>
+        <span class="dv" id="mintOpenD">—</span>
+      </div>
 
-      <button class="cta" id="mintBtn" onclick="mintNFT()" disabled>CONNECT WALLET FIRST</button>
-      <div class="sbox" id="nftStat"></div>
+      <!--
+        MINT BUTTON
+        Calls mintNFT() → nftContract.mintAttendanceNFT()
+        Disabled until wallet is connected
+      -->
+      <button class="cta-btn" id="mintBtn" onclick="mintNFT()" disabled>
+        CONNECT WALLET FIRST
+      </button>
+      <div class="status" id="nftStatus"></div>
 
       <div class="divider"></div>
+
+      <!-- What happens step-by-step — great for teaching -->
       <div class="steps">
-        <div class="step"><div class="snum">01</div><div class="stxt">MetaMask pops up asking you to confirm the transaction</div></div>
-        <div class="step"><div class="snum">02</div><div class="stxt">Your tx broadcasts to Fuji and confirms in ~2 seconds</div></div>
-        <div class="step"><div class="snum">03</div><div class="stxt">Contract runs <code>_safeMint()</code> — token ownership is yours</div></div>
-        <div class="step"><div class="snum">04</div><div class="stxt">NFT appears in MetaMask and on Snowtrace explorer</div></div>
+        <div class="step">
+          <div class="step-n">01</div>
+          <div class="step-t">MetaMask pops up — review and confirm the transaction</div>
+        </div>
+        <div class="step">
+          <div class="step-n">02</div>
+          <div class="step-t">Your tx broadcasts to Fuji and confirms in ~2 seconds</div>
+        </div>
+        <div class="step">
+          <div class="step-n">03</div>
+          <div class="step-t">Contract runs <code>_safeMint()</code> — you own the token on-chain</div>
+        </div>
+        <div class="step">
+          <div class="step-n">04</div>
+          <div class="step-t">NFT appears in MetaMask and is viewable on Snowtrace explorer</div>
+        </div>
       </div>
     </div>
 
-  </div>
+  </div><!-- /panel-nft -->
 
-  <!-- ── FAUCET PANEL ── -->
-  <div class="panel" id="p-faucet">
+  <!-- ══════════════════════════════════════
+       FAUCET PANEL
+       Left  → token balance + explainer
+       Right → claim action card
+       ══════════════════════════════════════ -->
+  <div class="panel" id="panel-faucet">
 
-    <!-- Left col: token display + explainer -->
-    <div style="display:flex;flex-direction:column;gap:24px">
-      <div class="tok-visual">
+    <!-- Left column -->
+    <div style="display:flex; flex-direction:column; gap:24px;">
+
+      <!--
+        Token Visual Card
+        Balance updated by: faucetContract.balanceOf(userAddr)
+        Cooldown updated by: faucetContract.timeUntilNextClaim(userAddr)
+        The progress bar counts DOWN from 15:00 in real time.
+      -->
+      <div class="token-visual">
         <div class="tok-top">
           <div class="tok-orb">💎</div>
           <div>
             <div class="tok-name">Session Token</div>
-            <div class="tok-sym">SESSION · ERC-20 · Fuji</div>
+            <div class="tok-sym">SESSION · ERC-20 · Fuji Testnet</div>
           </div>
         </div>
-        <div>
-          <div style="font-size:10px;color:var(--txt3);font-family:var(--mono);letter-spacing:1px;margin-bottom:6px">YOUR BALANCE</div>
-          <div class="tok-bal"><span id="tokenBal">0</span><span>SESSION</span></div>
-        </div>
-        <div class="cdwrap">
-          <div class="cdtop"><span>COOLDOWN</span><span id="cdTxt">Ready to claim</span></div>
-          <div class="cdbar"><div class="cdfill" id="cdFill" style="width:100%"></div></div>
-        </div>
-      </div>
-      <div class="under-hood">
-        <div class="uh-label">UNDER THE HOOD</div>
-        <div class="steps">
-          <div class="step"><div class="snum">01</div><div class="stxt">Contract reads <code>block.timestamp</code> vs your last claim time</div></div>
-          <div class="step"><div class="snum">02</div><div class="stxt">If 15 min has passed, <code>_transfer()</code> sends 5 SESSION to you</div></div>
-          <div class="step"><div class="snum">03</div><div class="stxt">Add SESSION to MetaMask using the contract address to see your balance</div></div>
-        </div>
-      </div>
-    </div>
 
-    <!-- Right col: claim action -->
-    <div class="ac">
+        <div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--txt3);letter-spacing:1px;margin-bottom:6px;">YOUR BALANCE</div>
+          <div class="tok-bal">
+            <span id="tokenBal">0</span>
+            <span>SESSION</span>
+          </div>
+        </div>
+
+        <!-- cooldown timer bar -->
+        <div class="cd-wrap">
+          <div class="cd-top">
+            <span>COOLDOWN</span>
+            <span id="cdTxt">Ready to claim</span>
+          </div>
+          <div class="cd-track">
+            <div class="cd-fill" id="cdFill" style="width:100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Under the Hood explainer -->
+      <div class="hood-box">
+        <div class="hood-lbl">Under the Hood</div>
+        <div class="steps">
+          <div class="step">
+            <div class="step-n">01</div>
+            <div class="step-t">Contract reads <code>block.timestamp</code> vs your last claim time</div>
+          </div>
+          <div class="step">
+            <div class="step-n">02</div>
+            <div class="step-t">If 15 min passed, <code>_transfer()</code> sends 5 SESSION to you</div>
+          </div>
+          <div class="step">
+            <div class="step-n">03</div>
+            <div class="step-t">Add SESSION token address to MetaMask to see your balance</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /left col -->
+
+    <!-- Claim Action Card -->
+    <div class="action-card">
       <div class="ac-eye">ERC-20 · Fungible Token</div>
       <div class="ac-title">CLAIM FREE SESSION TOKENS</div>
-      <p class="ac-desc">5 tokens per claim with a 15-minute cooldown between claims. The faucet is pre-loaded with 1,000,000 SESSION tokens.</p>
+      <p class="ac-desc">
+        5 tokens per claim with a 15-minute cooldown between claims.
+        The faucet is pre-loaded with 1,000,000 SESSION tokens.
+      </p>
 
-      <div class="netbox">⚠&nbsp; MetaMask must be on Avalanche Fuji Testnet</div>
+      <div class="net-warn">⚠&nbsp; MetaMask must be on Avalanche Fuji Testnet</div>
 
-      <div class="drow"><span class="dk">Contract</span><span class="dv" id="faucetAddr">Not deployed yet</span></div>
-      <div class="drow"><span class="dk">Your wallet</span><span class="dv" id="wDisp2">—</span></div>
-      <div class="drow"><span class="dk">Faucet reserves</span><span class="dv" id="faucetBal">—</span></div>
-      <div class="drow"><span class="dk">Per claim</span><span class="dv g">+5 SESSION</span></div>
-      <div class="drow"><span class="dk">Cooldown</span><span class="dv a">15 minutes</span></div>
+      <!--
+        Contract info rows
+        Populated by refreshFaucetState() after wallet connects
+      -->
+      <div class="drow">
+        <span class="dk">Contract</span>
+        <span class="dv" id="faucetAddr">0x5886…3db</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Your wallet</span>
+        <span class="dv" id="walletDisp2">—</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Faucet reserves</span>
+        <span class="dv" id="faucetBalD">—</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Per claim</span>
+        <span class="dv green">+5 SESSION</span>
+      </div>
+      <div class="drow">
+        <span class="dk">Cooldown</span>
+        <span class="dv amber">15 minutes</span>
+      </div>
 
-      <button class="cta" id="claimBtn" onclick="claimTokens()" disabled>CONNECT WALLET FIRST</button>
-      <div class="sbox" id="faucetStat"></div>
+      <!--
+        CLAIM BUTTON
+        Calls claimTokens() → faucetContract.claim()
+        Disabled until wallet connects or during cooldown
+      -->
+      <button class="cta-btn" id="claimBtn" onclick="claimTokens()" disabled>
+        CONNECT WALLET FIRST
+      </button>
+      <div class="status" id="faucetStatus"></div>
     </div>
 
-  </div>
+  </div><!-- /panel-faucet -->
 
-</div>
+</div><!-- /panels -->
+
 
 <script>
-// ─────────────────────────────────────────────────────────
-//  CONFIG — paste your deployed contract addresses here
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
+//  CONTRACT CONFIGURATION
+//  These are your DEPLOYED contract addresses on Fuji testnet.
+//  The ABI is a minimal list of only the functions we need —
+//  we don't need the full ABI for a frontend like this.
+// ════════════════════════════════════════════════════════════
+
 const CFG = {
-  NFT:     "0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984",
-  FAUCET:  "0x588675cC5357b57F1659eE4e0f6e881a47A1c3db",
-  CHAIN:   43113,
-  EXPLORER:"https://testnet.snowtrace.io",
+  // AvalancheAttendanceNFT.sol — deployed by forge script
+  NFT_ADDRESS: "0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984",
+
+  // SessionToken.sol — deployed by forge script
+  FAUCET_ADDRESS: "0x588675cC5357b57F1659eE4e0f6e881a47A1c3db",
+
+  // Avalanche Fuji Testnet chain ID
+  CHAIN_ID: 43113,
+
+  // Block explorer — used to build tx links after each transaction
+  EXPLORER: "https://testnet.snowtrace.io",
 };
 
+// ── ABI DEFINITIONS ─────────────────────────────────────────
+/*
+  An ABI tells ethers.js what functions exist on the contract
+  and what types they accept/return. We only include the
+  functions we actually call from the frontend.
+*/
+
+// Functions we need from AvalancheAttendanceNFT.sol
 const NFT_ABI = [
-  "function mintAttendanceNFT() external",
-  "function hasMinted(address) view returns (bool)",
-  "function totalMinted() view returns (uint256)",
-  "function mintingOpen() view returns (bool)",
+  "function mintAttendanceNFT() external",             // mint an NFT
+  "function hasMinted(address) view returns (bool)",   // has this wallet minted?
+  "function totalMinted() view returns (uint256)",     // total supply minted so far
+  "function mintingOpen() view returns (bool)",        // is minting currently open?
 ];
+
+// Functions we need from SessionToken.sol
 const FAUCET_ABI = [
-  "function claim() external",
-  "function balanceOf(address) view returns (uint256)",
-  "function faucetBalance() view returns (uint256)",
-  "function timeUntilNextClaim(address) view returns (uint256)",
+  "function claim() external",                                    // claim 5 tokens
+  "function balanceOf(address) view returns (uint256)",           // wallet token balance
+  "function faucetBalance() view returns (uint256)",              // tokens left in faucet
+  "function timeUntilNextClaim(address) view returns (uint256)",  // seconds until can claim
 ];
 
-let provider, signer, userAddr, nftC, faucetC, cdTimer;
+// ── STATE VARIABLES ──────────────────────────────────────────
+let provider;   // ethers BrowserProvider — reads blockchain data
+let signer;     // the connected wallet — signs transactions
+let userAddr;   // the user's wallet address (string)
+let nftC;       // ethers Contract instance for the NFT
+let faucetC;    // ethers Contract instance for the faucet
+let cdTimer;    // setInterval handle for the cooldown countdown
 
-// ─────────────────────────────────────────────────────────
-//  NFT CANVAS — generates a unique Avalanche-themed art
-//  for each token ID using seeded pseudo-random values
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
+//  NFT CANVAS ART
+//  Draws a unique Avalanche-themed mountain scene for each
+//  token ID. Uses a seeded pseudo-random function so the
+//  same token ID always produces the same art.
+// ════════════════════════════════════════════════════════════
 function drawNFT(tokenId) {
-  const c = document.getElementById("nftCanvas");
-  if (!c) return;
-  c.width  = c.offsetWidth  || 420;
-  c.height = c.offsetHeight || 230;
-  const W = c.width, H = c.height;
-  const ctx = c.getContext("2d");
+  const canvas = document.getElementById("nftCanvas");
+  if (!canvas) return;
+
+  // Match canvas pixel size to its CSS display size
+  canvas.width  = canvas.offsetWidth  || 440;
+  canvas.height = canvas.offsetHeight || 240;
+  const W = canvas.width, H = canvas.height;
+  const ctx = canvas.getContext("2d");
   const tid = tokenId || 0;
 
-  // seeded random helper
-  const rng = (i) => ((Math.sin(tid * 9301 + i * 49297 + 233) * 0.5 + 0.5));
+  // Seeded random — same tokenId always gives same values
+  // This means every NFT is unique but deterministic
+  const rng = (i) => (Math.sin(tid * 9301 + i * 49297 + 233) * 0.5 + 0.5);
 
-  // Sky gradient — deep space to crimson horizon
+  // 1. Sky — deep space to crimson horizon
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0,   "#04050A");
-  sky.addColorStop(.55, "#130505");
-  sky.addColorStop(1,   "#1E0606");
+  sky.addColorStop(0,   "#030408");
+  sky.addColorStop(.55, "#100404");
+  sky.addColorStop(1,   "#1C0505");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
-  // Aurora shimmer
+  // 2. Aurora shimmer — 3 overlapping radial glows
   for (let i = 0; i < 3; i++) {
     const ax = rng(i * 10) * W;
-    const ag = ctx.createRadialGradient(ax, H * .4, 0, ax, H * .4, W * .45);
-    ag.addColorStop(0, `rgba(232,65,66,${0.04 + rng(i) * 0.06})`);
+    const ag = ctx.createRadialGradient(ax, H * .38, 0, ax, H * .38, W * .44);
+    ag.addColorStop(0, `rgba(232,65,66,${.03 + rng(i) * .06})`);
     ag.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = ag;
     ctx.fillRect(0, 0, W, H);
   }
 
-  // Stars — seeded per token
-  for (let i = 0; i < 90; i++) {
+  // 3. Stars — seeded positions so same token → same stars
+  for (let i = 0; i < 95; i++) {
     const sx = rng(i * 3 + 1) * W;
-    const sy = rng(i * 3 + 2) * H * 0.65;
+    const sy = rng(i * 3 + 2) * H * 0.62;
     const sr = rng(i * 3 + 3) < 0.1 ? 1.3 : 0.55;
-    const sa = 0.3 + rng(i) * 0.65;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255,255,255,${sa})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.3 + rng(i) * 0.65})`;
     ctx.fill();
   }
 
-  // Red glow at base (rising sun / lava)
-  const glow = ctx.createRadialGradient(W/2, H, 0, W/2, H, W * 0.7);
-  glow.addColorStop(0,   "rgba(232,65,66,0.32)");
-  glow.addColorStop(0.6, "rgba(232,65,66,0.06)");
+  // 4. Red glow at the base (lava / rising sun effect)
+  const glow = ctx.createRadialGradient(W/2, H, 0, W/2, H, W * .7);
+  glow.addColorStop(0,   "rgba(232,65,66,0.3)");
+  glow.addColorStop(0.6, "rgba(232,65,66,0.05)");
   glow.addColorStop(1,   "rgba(0,0,0,0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
-  // Back mountain range — dark silhouette
+  // 5. Back mountain range — dark silhouette
   ctx.beginPath();
   ctx.moveTo(0, H);
-  const bPts = [
-    [.05, .7],[.18,.42],[.3,.65],[.45,.28],[.58,.55],[.72,.18],[.85,.48],[.95,.35],[1,.55]
-  ];
-  bPts.forEach(([x,y]) => ctx.lineTo(W*x, H*y));
+  [[.05,.72],[.18,.42],[.3,.66],[.45,.28],[.58,.55],[.72,.18],[.85,.5],[.95,.36],[1,.56]]
+    .forEach(([x, y]) => ctx.lineTo(W*x, H*y));
   ctx.lineTo(W, H);
   ctx.closePath();
-  ctx.fillStyle = "rgba(20,5,5,0.9)";
+  ctx.fillStyle = "rgba(18,5,5,0.92)";
   ctx.fill();
 
-  // Main Avalanche "A" peak — bright red
+  // 6. Main "A" peak — the Avalanche logo shape
   ctx.beginPath();
   ctx.moveTo(W * 0.28, H);
-  ctx.lineTo(W * 0.50, H * 0.10);
+  ctx.lineTo(W * 0.50, H * 0.10);  // apex
   ctx.lineTo(W * 0.72, H);
   ctx.closePath();
-  const peakG = ctx.createLinearGradient(W*.5, H*.1, W*.5, H);
-  peakG.addColorStop(0, "#FF4444");
-  peakG.addColorStop(1, "#C53030");
-  ctx.fillStyle = peakG;
+  const peakGrad = ctx.createLinearGradient(W*.5, H*.1, W*.5, H);
+  peakGrad.addColorStop(0, "#FF4444");
+  peakGrad.addColorStop(1, "#C53030");
+  ctx.fillStyle = peakGrad;
   ctx.fill();
 
-  // Snow cap triangle
+  // 7. Snow cap on the apex
   ctx.beginPath();
-  ctx.moveTo(W * 0.50, H * 0.10);
+  ctx.moveTo(W * 0.50,  H * 0.10);
   ctx.lineTo(W * 0.435, H * 0.30);
   ctx.lineTo(W * 0.565, H * 0.30);
   ctx.closePath();
-  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.fill();
 
-  // Snow shadow line
+  // Snow shadow for depth
   ctx.beginPath();
   ctx.moveTo(W * 0.435, H * 0.30);
   ctx.lineTo(W * 0.50,  H * 0.22);
   ctx.lineTo(W * 0.50,  H * 0.10);
   ctx.closePath();
-  ctx.fillStyle = "rgba(180,180,200,0.4)";
+  ctx.fillStyle = "rgba(180,180,200,0.35)";
   ctx.fill();
 
-  // Left sub-peak
+  // 8. Left sub-peak
   ctx.beginPath();
-  ctx.moveTo(W * 0.06, H);
-  ctx.lineTo(W * 0.24, H * 0.38);
-  ctx.lineTo(W * 0.38, H * 0.60);
-  ctx.lineTo(W * 0.28, H);
+  ctx.moveTo(W*.06,H); ctx.lineTo(W*.24,H*.38); ctx.lineTo(W*.38,H*.62); ctx.lineTo(W*.28,H);
   ctx.closePath();
-  ctx.fillStyle = "rgba(180,28,28,0.75)";
+  ctx.fillStyle = "rgba(185,28,28,0.72)";
   ctx.fill();
 
-  // Right sub-peak
+  // 9. Right sub-peak
   ctx.beginPath();
-  ctx.moveTo(W * 0.94, H);
-  ctx.lineTo(W * 0.76, H * 0.38);
-  ctx.lineTo(W * 0.62, H * 0.60);
-  ctx.lineTo(W * 0.72, H);
+  ctx.moveTo(W*.94,H); ctx.lineTo(W*.76,H*.38); ctx.lineTo(W*.62,H*.62); ctx.lineTo(W*.72,H);
   ctx.closePath();
-  ctx.fillStyle = "rgba(180,28,28,0.75)";
+  ctx.fillStyle = "rgba(185,28,28,0.72)";
   ctx.fill();
 
-  // Foreground dark base
-  const base = ctx.createLinearGradient(0, H * 0.78, 0, H);
-  base.addColorStop(0, "rgba(8,9,12,0)");
-  base.addColorStop(1, "rgba(8,9,12,0.95)");
-  ctx.fillStyle = base;
-  ctx.fillRect(0, H * 0.78, W, H);
+  // 10. Fade-to-black at the very bottom
+  const fade = ctx.createLinearGradient(0, H*.78, 0, H);
+  fade.addColorStop(0, "rgba(6,7,9,0)");
+  fade.addColorStop(1, "rgba(6,7,9,0.96)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, H*.78, W, H);
 
-  // Token ID ghost watermark
-  ctx.font = `${H * 0.38}px 'Bebas Neue', sans-serif`;
-  ctx.fillStyle = "rgba(255,255,255,0.025)";
+  // 11. Ghost token ID watermark behind everything
+  ctx.font = `800 ${H*.36}px 'Syne',sans-serif`;
+  ctx.fillStyle = "rgba(255,255,255,0.022)";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`#${tid}`, W / 2, H * 0.82);
+  ctx.fillText(`#${tid}`, W/2, H*.82);
 }
 
-window.addEventListener("load",  () => drawNFT(0));
-window.addEventListener("resize", () => { if (nftC) refreshNFT(); else drawNFT(0); });
+// Draw on load and whenever the window resizes
+window.addEventListener("load",   () => drawNFT(0));
+window.addEventListener("resize", () => { nftC ? refreshNFTState() : drawNFT(0); });
 
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
 //  WALLET CONNECTION
-// ─────────────────────────────────────────────────────────
+//  Uses MetaMask (window.ethereum) via ethers BrowserProvider
+// ════════════════════════════════════════════════════════════
 async function connectWallet() {
+  // MetaMask injects window.ethereum — if missing, it's not installed
   if (!window.ethereum) {
-    showStat("nftStat","err","MetaMask not found — install it at metamask.io");
+    showStatus("nftStatus", "err", "MetaMask not found — install it at metamask.io");
     return;
   }
+
   try {
+    // BrowserProvider wraps MetaMask's injected provider
     provider = new ethers.BrowserProvider(window.ethereum);
+
+    // eth_requestAccounts → pops up MetaMask asking for permission
     await provider.send("eth_requestAccounts", []);
-    signer  = await provider.getSigner();
+
+    // getSigner gives us the object that can sign transactions
+    signer   = await provider.getSigner();
     userAddr = await signer.getAddress();
 
+    // ── CHECK NETWORK ────────────────────────────────────────
+    // Make sure the user is on Fuji, not mainnet or some other chain
     const net = await provider.getNetwork();
-    if (Number(net.chainId) !== CFG.CHAIN) {
+    if (Number(net.chainId) !== CFG.CHAIN_ID) {
       try {
+        // Try to auto-switch — 0xA869 = 43113 in hex
         await window.ethereum.request({
-          method:"wallet_switchEthereumChain",
-          params:[{chainId:"0xA869"}]
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: "0xA869" }]
         });
         provider = new ethers.BrowserProvider(window.ethereum);
         signer   = await provider.getSigner();
-      } catch(e) {
-        showStat("nftStat","err","Switch MetaMask to Avalanche Fuji Testnet (Chain ID 43113)");
+      } catch (e) {
+        showStatus("nftStatus", "err", "Please switch MetaMask to Avalanche Fuji Testnet (Chain ID 43113)");
         return;
       }
     }
 
+    // ── UPDATE UI ────────────────────────────────────────────
     const short = userAddr.slice(0,6) + "…" + userAddr.slice(-4);
-    document.getElementById("wlabel").textContent = short;
-    document.getElementById("wbtn").classList.add("on");
-    document.getElementById("wdot").classList.add("on");
-    document.getElementById("wDisp1").textContent = short;
-    document.getElementById("wDisp2").textContent = short;
+    document.getElementById("walletLabel").textContent = short;
+    document.getElementById("walletBtn").classList.add("connected");
+    document.getElementById("walletDot").classList.add("on");
+    document.getElementById("walletDisp1").textContent = short;
+    document.getElementById("walletDisp2").textContent = short;
 
-    nftC    = new ethers.Contract(CFG.NFT,    NFT_ABI,    signer);
-    faucetC = new ethers.Contract(CFG.FAUCET, FAUCET_ABI, signer);
+    // ── ATTACH CONTRACTS ─────────────────────────────────────
+    // ethers.Contract(address, abi, signer) — now we can read & write
+    nftC    = new ethers.Contract(CFG.NFT_ADDRESS,    NFT_ABI,    signer);
+    faucetC = new ethers.Contract(CFG.FAUCET_ADDRESS, FAUCET_ABI, signer);
 
-    await refreshNFT();
-    await refreshFaucet();
+    // Load all state from contracts
+    await refreshNFTState();
+    await refreshFaucetState();
     await refreshCounters();
+
+    // Poll counters every 8 seconds so the live stats stay fresh
     setInterval(refreshCounters, 8000);
 
-  } catch(e) {
-    showStat("nftStat","err","Connection error: " + (e.message || e));
+  } catch (e) {
+    showStatus("nftStatus", "err", "Connection error: " + (e.message || e));
   }
 }
 
-// ─────────────────────────────────────────────────────────
-//  NFT STATE
-// ─────────────────────────────────────────────────────────
-async function refreshNFT() {
+// ════════════════════════════════════════════════════════════
+//  NFT STATE — reads from the contract and updates the UI
+// ════════════════════════════════════════════════════════════
+async function refreshNFTState() {
   try {
+    // Read three values from the contract in parallel (faster)
     const [minted, isOpen, total] = await Promise.all([
-      nftC.hasMinted(userAddr),
-      nftC.mintingOpen(),
-      nftC.totalMinted(),
+      nftC.hasMinted(userAddr),   // has this wallet already minted?
+      nftC.mintingOpen(),          // is minting enabled by the owner?
+      nftC.totalMinted(),          // total NFTs minted so far
     ]);
+
     const tid = total.toString();
 
+    // Update the data rows
     document.getElementById("hasMintedD").textContent = minted ? "Yes ✓" : "No";
-    document.getElementById("hasMintedD").className = "dv " + (minted ? "g" : "r");
-    document.getElementById("mintOpenD").textContent  = isOpen ? "Open" : "Closed";
-    document.getElementById("mintOpenD").className    = "dv " + (isOpen ? "g" : "r");
+    document.getElementById("hasMintedD").className = "dv " + (minted ? "green" : "red");
+    document.getElementById("mintOpenD").textContent  = isOpen ? "Open ✅" : "Closed 🔒";
+    document.getElementById("mintOpenD").className    = "dv " + (isOpen ? "green" : "red");
+
+    // Update the NFT art card
     document.getElementById("artId").textContent   = "#" + tid;
     document.getElementById("cardNum").textContent = "#" + tid;
     document.getElementById("nftAddr").textContent =
-      CFG.NFT.slice(0,8) + "…" + CFG.NFT.slice(-6);
+      CFG.NFT_ADDRESS.slice(0,8) + "…" + CFG.NFT_ADDRESS.slice(-6);
 
+    // Redraw the canvas with the current token count as the ID
     drawNFT(parseInt(tid));
 
+    // Update button state
     const btn = document.getElementById("mintBtn");
     if (minted) {
-      btn.textContent = "ALREADY MINTED — CHECK YOUR WALLET";
-      btn.disabled = true; btn.classList.add("ok");
+      btn.textContent = "ALREADY MINTED — CHECK YOUR WALLET ✓";
+      btn.disabled = true;
+      btn.classList.add("success");
     } else if (!isOpen) {
       btn.textContent = "MINTING NOT OPEN YET";
       btn.disabled = true;
@@ -550,161 +1107,244 @@ async function refreshNFT() {
       btn.textContent = "MINT MY ATTENDANCE NFT";
       btn.disabled = false;
     }
-  } catch(e) { console.error("NFT state:", e); }
+  } catch (e) {
+    console.error("NFT state error:", e);
+  }
 }
 
-// ─────────────────────────────────────────────────────────
-//  FAUCET STATE
-// ─────────────────────────────────────────────────────────
-async function refreshFaucet() {
+// ════════════════════════════════════════════════════════════
+//  FAUCET STATE — reads from the contract and updates the UI
+// ════════════════════════════════════════════════════════════
+async function refreshFaucetState() {
   try {
     const [bal, fb, wait] = await Promise.all([
-      faucetC.balanceOf(userAddr),
-      faucetC.faucetBalance(),
-      faucetC.timeUntilNextClaim(userAddr),
+      faucetC.balanceOf(userAddr),          // user's SESSION balance
+      faucetC.faucetBalance(),               // total tokens left in faucet
+      faucetC.timeUntilNextClaim(userAddr),  // seconds until user can claim again
     ]);
+
+    // formatEther converts from wei (18 decimals) to human-readable
     document.getElementById("tokenBal").textContent =
       parseFloat(ethers.formatEther(bal)).toFixed(1);
-    const fbN = parseFloat(ethers.formatEther(fb));
-    document.getElementById("faucetBal").textContent = fbN.toLocaleString() + " SESSION";
-    document.getElementById("faucetAddr").textContent =
-      CFG.FAUCET.slice(0,8) + "…" + CFG.FAUCET.slice(-6);
 
+    const fbNum = parseFloat(ethers.formatEther(fb));
+    document.getElementById("faucetBalD").textContent =
+      fbNum.toLocaleString() + " SESSION";
+
+    document.getElementById("faucetAddr").textContent =
+      CFG.FAUCET_ADDRESS.slice(0,8) + "…" + CFG.FAUCET_ADDRESS.slice(-6);
+
+    // Start the visual countdown timer
     startCooldown(Number(wait));
 
+    // Update claim button
     const btn = document.getElementById("claimBtn");
     if (Number(wait) > 0) {
-      btn.disabled = true; btn.textContent = "COOLDOWN ACTIVE…";
+      btn.disabled = true;
+      btn.textContent = "COOLDOWN ACTIVE…";
     } else {
-      btn.disabled = false; btn.textContent = "CLAIM 5 SESSION TOKENS";
+      btn.disabled = false;
+      btn.textContent = "CLAIM 5 SESSION TOKENS";
     }
-  } catch(e) { console.error("Faucet state:", e); }
+  } catch (e) {
+    console.error("Faucet state error:", e);
+  }
 }
 
+// ── COOLDOWN COUNTDOWN TIMER ─────────────────────────────────
+/*
+  Runs every second and counts down the remaining cooldown.
+  Updates both the text label and the green progress bar width.
+  When it hits 0 the claim button re-enables automatically.
+*/
 function startCooldown(secs) {
   clearInterval(cdTimer);
-  let rem = secs; const TOTAL = 900;
+  let rem = secs;
+  const TOTAL = 900; // 15 minutes in seconds
+
   function tick() {
     if (rem <= 0) {
-      document.getElementById("cdTxt").textContent  = "Ready to claim";
+      document.getElementById("cdTxt").textContent  = "Ready to claim ✓";
       document.getElementById("cdFill").style.width = "100%";
       document.getElementById("claimBtn").disabled  = false;
       document.getElementById("claimBtn").textContent = "CLAIM 5 SESSION TOKENS";
-      clearInterval(cdTimer); return;
+      clearInterval(cdTimer);
+      return;
     }
-    const m = Math.floor(rem / 60), s = rem % 60;
+    const m = Math.floor(rem / 60);
+    const s = rem % 60;
     document.getElementById("cdTxt").textContent  = `${m}m ${String(s).padStart(2,"0")}s`;
+    // Fill shows how much of the cooldown has elapsed
     document.getElementById("cdFill").style.width = ((TOTAL - rem) / TOTAL * 100) + "%";
     rem--;
   }
-  tick(); cdTimer = setInterval(tick, 1000);
+
+  tick(); // run immediately, then every second
+  cdTimer = setInterval(tick, 1000);
 }
 
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
 //  LIVE COUNTERS
-// ─────────────────────────────────────────────────────────
+//  Reads totalMinted + faucetBalance every 8 seconds
+//  so the hero stats always show current numbers
+// ════════════════════════════════════════════════════════════
 async function refreshCounters() {
   try {
     const t = await nftC.totalMinted();
     document.getElementById("totalMinted").textContent = t.toString();
-  } catch(e) {}
+  } catch (e) { /* silently ignore if contract isn't reachable */ }
+
   try {
-    const f = await faucetC.faucetBalance();
-    const n = parseFloat(ethers.formatEther(f));
+    const f   = await faucetC.faucetBalance();
+    const num = parseFloat(ethers.formatEther(f));
+    // Abbreviate large numbers: 950000 → "950K"
     document.getElementById("faucetSupply").textContent =
-      n >= 1000 ? (n / 1000).toFixed(0) + "K" : n.toFixed(0);
-  } catch(e) {}
+      num >= 1000 ? (num / 1000).toFixed(0) + "K" : num.toFixed(0);
+  } catch (e) { /* silently ignore */ }
 }
 
-// ─────────────────────────────────────────────────────────
-//  MINT
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
+//  MINT NFT
+//  Calls mintAttendanceNFT() on the NFT contract.
+//  The contract will revert if:
+//    • minting is not open (setMintingOpen not called yet)
+//    • this wallet has already minted
+// ════════════════════════════════════════════════════════════
 async function mintNFT() {
   const btn = document.getElementById("mintBtn");
-  btn.disabled = true; btn.textContent = "WAITING FOR METAMASK…"; btn.classList.add("spin");
-  clearStat("nftStat");
+  btn.disabled = true;
+  btn.textContent = "WAITING FOR METAMASK…";
+  clearStatus("nftStatus");
+
   try {
-    showStat("nftStat","inf","Confirm the transaction in MetaMask…");
+    // Step 1: send transaction — MetaMask pops up here
+    showStatus("nftStatus", "inf", "Confirm the transaction in MetaMask…");
     const tx = await nftC.mintAttendanceNFT();
+
+    // Step 2: wait for the transaction to be mined
     btn.textContent = "CONFIRMING ON CHAIN…";
-    showStat("nftStat","inf",
-      `Tx sent! <a class="txlink" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View on Snowtrace ↗</a>`);
-    await tx.wait();
-    btn.textContent = "NFT MINTED ✓"; btn.classList.remove("spin"); btn.classList.add("ok");
-    showStat("nftStat","ok",
-      `Your NFT is on-chain! <a class="txlink" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View tx ↗</a>`);
-    confetti(); await refreshNFT(); await refreshCounters();
-  } catch(e) {
-    btn.disabled = false; btn.classList.remove("spin","ok");
+    showStatus("nftStatus", "inf",
+      `Tx sent! <a class="tx-link" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View on Snowtrace ↗</a>`);
+
+    await tx.wait(); // waits for 1 block confirmation
+
+    // Step 3: success!
+    btn.textContent = "NFT MINTED ✓";
+    btn.classList.add("success");
+    showStatus("nftStatus", "ok",
+      `Your NFT is on-chain! <a class="tx-link" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View tx ↗</a>`);
+
+    launchConfetti();          // celebrate 🎉
+    await refreshNFTState();   // update the data rows
+    await refreshCounters();   // update the live counter
+
+  } catch (e) {
+    btn.disabled = false;
+    btn.classList.remove("success");
     btn.textContent = "MINT MY ATTENDANCE NFT";
-    const m = e?.reason || e?.message || "Transaction failed";
-    showStat("nftStat","err", m.includes("already") ? "Already minted!" : "Error: " + m);
+    const msg = e?.reason || e?.message || "Transaction failed";
+    showStatus("nftStatus", "err",
+      msg.includes("already") ? "You've already minted your NFT!" : "Error: " + msg);
   }
 }
 
-// ─────────────────────────────────────────────────────────
-//  CLAIM
-// ─────────────────────────────────────────────────────────
+// ════════════════════════════════════════════════════════════
+//  CLAIM TOKENS
+//  Calls claim() on the SessionToken contract.
+//  The contract will revert if cooldown hasn't passed yet.
+// ════════════════════════════════════════════════════════════
 async function claimTokens() {
   const btn = document.getElementById("claimBtn");
-  btn.disabled = true; btn.textContent = "WAITING FOR METAMASK…";
-  clearStat("faucetStat");
+  btn.disabled = true;
+  btn.textContent = "WAITING FOR METAMASK…";
+  clearStatus("faucetStatus");
+
   try {
-    showStat("faucetStat","inf","Confirm the transaction in MetaMask…");
+    showStatus("faucetStatus", "inf", "Confirm the transaction in MetaMask…");
     const tx = await faucetC.claim();
+
     btn.textContent = "CONFIRMING…";
-    showStat("faucetStat","inf",
-      `Tx sent! <a class="txlink" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View ↗</a>`);
+    showStatus("faucetStatus", "inf",
+      `Tx sent! <a class="tx-link" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View ↗</a>`);
+
     await tx.wait();
-    showStat("faucetStat","ok",
-      `5 SESSION sent to your wallet! <a class="txlink" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View tx ↗</a>`);
+
+    showStatus("faucetStatus", "ok",
+      `5 SESSION sent to your wallet! <a class="tx-link" href="${CFG.EXPLORER}/tx/${tx.hash}" target="_blank">View tx ↗</a>`);
+
     btn.textContent = "COOLDOWN ACTIVE…";
-    await refreshFaucet(); await refreshCounters();
-  } catch(e) {
-    btn.disabled = false; btn.textContent = "CLAIM 5 SESSION TOKENS";
-    showStat("faucetStat","err","Error: " + (e?.reason || e?.message || "failed"));
+
+    await refreshFaucetState(); // restart the countdown
+    await refreshCounters();
+
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "CLAIM 5 SESSION TOKENS";
+    showStatus("faucetStatus", "err",
+      "Error: " + (e?.reason || e?.message || "Transaction failed"));
   }
 }
 
-// ─────────────────────────────────────────────────────────
-//  HELPERS
-// ─────────────────────────────────────────────────────────
-function switchTab(t) {
-  ["nft","faucet"].forEach(id => {
-    document.getElementById("t-"+id).classList.toggle("on", id===t);
-    document.getElementById("p-"+id).classList.toggle("on", id===t);
+// ════════════════════════════════════════════════════════════
+//  UI HELPERS
+// ════════════════════════════════════════════════════════════
+
+// Switch between NFT and Faucet tabs
+function switchTab(tab) {
+  ["nft", "faucet"].forEach(id => {
+    document.getElementById("tab-" + id).classList.toggle("active", id === tab);
+    document.getElementById("panel-" + id).classList.toggle("active", id === tab);
   });
 }
 
-function showStat(id, type, html) {
-  const el = document.getElementById(id);
-  const icons = { err:"✕", ok:"✓", inf:"i" };
-  el.className = "sbox show " + type;
-  el.innerHTML = `<div class="sico">${icons[type]}</div><span>${html}</span>`;
-}
-function clearStat(id) {
-  const el = document.getElementById(id);
-  el.className = "sbox"; el.innerHTML = "";
+// Show a status message (inf / ok / err)
+function showStatus(id, type, html) {
+  const el   = document.getElementById(id);
+  const icons = { inf: "i", ok: "✓", err: "✕" };
+  el.className = "status show " + type;
+  el.innerHTML = `<div class="status-ico">${icons[type]}</div><span>${html}</span>`;
 }
 
-function confetti() {
-  const cols = ["#E84142","#FF6B6B","#1DB954","#60A5FA","#F5A623","#F472B6","#ffffff"];
-  for (let i = 0; i < 60; i++) {
+// Clear a status message
+function clearStatus(id) {
+  const el = document.getElementById(id);
+  el.className = "status";
+  el.innerHTML = "";
+}
+
+// Confetti burst — fires when NFT is successfully minted
+function launchConfetti() {
+  const colors = ["#E84142","#FF6B6B","#16A34A","#60A5FA","#F59E0B","#F472B6","#ffffff"];
+  for (let i = 0; i < 65; i++) {
     const el = document.createElement("div");
     el.className = "cf";
-    el.style.cssText = `left:${Math.random()*100}vw;background:${cols[Math.floor(Math.random()*cols.length)]};animation-duration:${1.6+Math.random()*2}s;animation-delay:${Math.random()*.7}s;width:${5+Math.random()*7}px;height:${5+Math.random()*7}px;transform:rotate(${Math.random()*360}deg)`;
+    el.style.cssText = [
+      `left:${Math.random() * 100}vw`,
+      `background:${colors[Math.floor(Math.random() * colors.length)]}`,
+      `animation-duration:${1.6 + Math.random() * 2}s`,
+      `animation-delay:${Math.random() * .7}s`,
+      `width:${5 + Math.random() * 7}px`,
+      `height:${5 + Math.random() * 7}px`,
+      `transform:rotate(${Math.random() * 360}deg)`,
+    ].join(";");
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 4000);
+    setTimeout(() => el.remove(), 4200);
   }
 }
 
-// Auto reconnect if already authorized
+// ── AUTO-RECONNECT ───────────────────────────────────────────
+/*
+  If the user already connected MetaMask in a previous session,
+  eth_accounts returns their address without a popup.
+  We use that to silently reconnect on page load.
+*/
 window.addEventListener("load", async () => {
   if (window.ethereum) {
-    const acc = await window.ethereum.request({ method:"eth_accounts" });
-    if (acc.length) connectWallet();
+    const accounts = await window.ethereum.request({ method: "eth_accounts" });
+    if (accounts.length > 0) connectWallet(); // already authorized → reconnect
   }
 });
 </script>
+
 </body>
 </html>
