@@ -1,6 +1,9 @@
-# 🏔️ Avalanche Web3 Onboarding Workshop
+# 🏔️ Builder Connect — Web3 Onboarding Workshop
 
-> A hands-on workshop that takes students from zero to deploying and interacting with real smart contracts on the **Avalanche Fuji Testnet** — in one session.
+> A hands-on workshop that takes students from zero to deploying and interacting with real smart contracts on **Avalanche Fuji Testnet** — in one session.
+>
+> **April 29, 2026 · Vic Charles Hotel, Ho Technical University, Ghana**
+> Powered by Tippikl · Avalanche · Blockchain Builders Club
 
 ---
 
@@ -19,19 +22,18 @@
 - [Deployed Contracts](#deployed-contracts)
 - [Workshop Flow](#workshop-flow)
 - [Troubleshooting](#troubleshooting)
-- [Contributing](#contributing)
 - [License](#license)
 
 ---
 
 ## Overview
 
-This project is the complete codebase for the **Avalanche Builders Club Web3 Onboarding Session**. Students learn how blockchain applications actually work by interacting with two live smart contracts deployed on Avalanche's Fuji testnet — no theory-only slides, everything happens on-chain in real time.
+This is the complete codebase for the **Builder Connect Web3 Onboarding Workshop**. Students learn how blockchain applications actually work by interacting with two live smart contracts deployed on Avalanche's Fuji testnet — no theory-only slides, everything happens on-chain in real time.
 
 By the end of the session every attendee will have:
 - Connected a MetaMask wallet to a live dApp
 - Signed and confirmed real blockchain transactions
-- Minted a unique NFT that permanently proves their attendance
+- Minted a unique NFT that permanently proves their attendance — with **art generated entirely on-chain**
 - Claimed ERC-20 tokens from a smart contract faucet
 - Understood how a frontend talks to deployed contracts via ethers.js
 
@@ -39,16 +41,51 @@ By the end of the session every attendee will have:
 
 ## What You'll Build
 
-### 🎓 Proof of Attendance NFT (`AvalancheAttendanceNFT.sol`)
-An **ERC-721** NFT that each attendee mints once. It acts as a digital certificate stored permanently on the Avalanche blockchain. The contract enforces a strict one-per-wallet rule and is controlled by the organiser who opens and closes minting live during the session.
+### 🎓 Proof of Attendance NFT (`BuilderConnectPOAP.sol`)
+
+An **ERC-721** NFT that each attendee mints once. It acts as a digital certificate stored permanently on the Avalanche blockchain.
+
+**Key feature — fully on-chain art:**
+The NFT image is generated as an SVG directly inside the smart contract. No IPFS, no uploading, no setup needed after minting. Students mint → MetaMask shows the art instantly.
+
+```
+tokenURI(id) called by MetaMask
+       ↓
+generateSVG(id) builds SVG markup as a string
+       ↓
+SVG is Base64 encoded and packed into JSON metadata
+       ↓
+Returned as data:application/json;base64,...
+(wallets read this directly — no HTTP needed) ✅
+```
+
+Each token gets a **unique accent colour** and **unique star pattern** seeded by its token ID — so every NFT looks slightly different while sharing the same Builder Connect branding.
+
+**Card design:**
+```
+┌──────────────────────────────────────┐
+│ [PROOF OF ATTENDANCE]          #001  │
+│  BUILDER                             │
+│  CONNECT                             │
+│         △  (snow-capped peak)        │
+│        ╱ ╲                           │
+│──────────────────────────────────────│
+│  APRIL 29, 2026                      │
+│  HO TECHNICAL UNIVERSITY · GHANA     │
+│  TIPPIKL ◆ AVALANCHE ◆ BBC          │
+└──────────────────────────────────────┘
+```
 
 **Key concepts taught:**
-- What an NFT actually is on-chain (token ownership stored in a mapping)
-- How `_safeMint()` works
-- Access control with `Ownable`
-- Events and how frontends listen to them
+- What an NFT is on-chain (token ownership in a mapping)
+- On-chain metadata vs IPFS — why it matters for permanence
+- Base64 encoding — how binary data travels as text
+- `_safeMint()`, `tokenURI()`, access control with `Ownable`
+
+---
 
 ### 💸 Session Token Faucet (`SessionToken.sol`)
+
 An **ERC-20** token with a built-in faucet. Students connect their wallet and claim 5 `SESSION` tokens. A 15-minute cooldown between claims is enforced using `block.timestamp`.
 
 **Key concepts taught:**
@@ -63,13 +100,14 @@ An **ERC-20** token with a built-in faucet. Students connect their wallet and cl
 
 | Layer | Tool | Why |
 |---|---|---|
-| Smart Contracts | Solidity `^0.8.28` | Industry standard for EVM contracts |
+| Smart Contracts | Solidity `^0.8.20` | Industry standard for EVM contracts |
 | Contract Framework | [Foundry](https://getfoundry.sh) | Fast compilation, testing, and deployment |
 | Token Standards | [OpenZeppelin v5](https://openzeppelin.com/contracts/) | Battle-tested ERC-20 and ERC-721 implementations |
-| Frontend | Vanilla HTML + CSS + JS | Zero setup for students — just open in a browser |
-| Wallet Integration | [ethers.js v6](https://docs.ethers.org/v6/) | Industry standard for browser ↔ blockchain communication |
+| NFT Art | On-chain SVG | No IPFS needed — art lives in the contract forever |
+| Frontend | Vanilla HTML + CSS + JS | Zero setup — students just open a file in a browser |
+| Wallet Integration | [ethers.js v6](https://docs.ethers.org/v6/) | Industry standard for browser ↔ blockchain |
 | Wallet | [MetaMask](https://metamask.io) | Most widely used browser wallet |
-| Network | Avalanche Fuji Testnet | Free test AVAX, fast finality (~2s), EVM compatible |
+| Network | Avalanche Fuji Testnet | Free test AVAX, ~2s finality, EVM compatible |
 | Block Explorer | [Snowtrace (Fuji)](https://testnet.snowtrace.io) | View transactions and contracts |
 
 ---
@@ -79,27 +117,26 @@ An **ERC-20** token with a built-in faucet. Students connect their wallet and cl
 ```
 avax-workshop/
 │
-├── contracts/                    # Foundry project root
+├── contracts/                         # Foundry project root
 │   ├── src/
-│   │   ├── AvalancheAttendanceNFT.sol  # ERC-721 POAP contract
-│   │   └── SessionToken.sol            # ERC-20 faucet contract
+│   │   ├── BuilderConnectPOAP.sol     # ERC-721 POAP with on-chain SVG art
+│   │   └── SessionToken.sol           # ERC-20 faucet contract
 │   │
 │   ├── test/
-│   │   └── Workshop.t.sol              # 39 Foundry tests
+│   │   └── Workshop.t.sol             # 52 Foundry tests — all passing
 │   │
 │   ├── script/
-│   │   └── Deploy.s.sol                # Foundry deploy script
+│   │   └── Deploy.s.sol               # Foundry deploy script
 │   │
 │   ├── lib/
-│   │   ├── forge-std/                  # Foundry standard library
-│   │   └── openzeppelin-contracts/     # OZ contracts
+│   │   ├── forge-std/                 # Foundry standard library
+│   │   └── openzeppelin-contracts/    # OZ v5 contracts
 │   │
-│   ├── foundry.toml                    # Foundry config
-│   └── remappings.txt                  # Import remappings
-|   └── .env                          # Private key — NEVER commit this
-|   └── .gitignore
+│   ├── foundry.toml                   # Foundry config (optimizer + via_ir)
+│   ├── .env                           # Private key — NEVER commit this
+│   └── .gitignore
 │
-├── index.html                    # Complete dApp frontend (single file)
+├── index.html                         # Complete dApp frontend (single file)
 └── README.md
 ```
 
@@ -107,11 +144,9 @@ avax-workshop/
 
 ## Prerequisites
 
-Make sure you have the following installed before the workshop:
-
 | Tool | Install |
 |---|---|
-| [Git](https://git-scm.com) | `sudo apt install git` / [git-scm.com](https://git-scm.com) |
+| [Git](https://git-scm.com) | `sudo apt install git` |
 | [Foundry](https://getfoundry.sh) | `curl -L https://foundry.paradigm.xyz \| bash && foundryup` |
 | [MetaMask](https://metamask.io) | Browser extension |
 | A code editor | [VS Code](https://code.visualstudio.com) recommended |
@@ -120,7 +155,6 @@ Verify Foundry is installed:
 ```bash
 forge --version
 cast --version
-anvil --version
 ```
 
 ---
@@ -139,23 +173,23 @@ forge install OpenZeppelin/openzeppelin-contracts --no-git
 forge install foundry-rs/forge-std --no-git
 ```
 
-### 3. Set up remappings
+### 3. Configure `foundry.toml`
 
-Create `remappings.txt` in the `contracts/` folder:
-```
-@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/
-forge-std/=lib/forge-std/src/
+```toml
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+optimizer = true
+optimizer_runs = 200
+via_ir = true
 ```
 
-### 4. Compile contracts
+> `via_ir = true` is required because the SVG generator functions use many local variables which exceed the EVM's default 16-slot stack limit. It routes compilation through Yul (an intermediate language) to work around this. Compilation takes ~3–5s instead of ~1s — that's normal.
+
+### 4. Compile
 ```bash
 forge compile
-```
-
-You should see:
-```
-Compiling 2 files with Solc 0.8.28
-Compilation finished successfully
 ```
 
 ### 5. Run tests
@@ -163,27 +197,43 @@ Compilation finished successfully
 forge test -v
 ```
 
-All 39 tests should pass.
+All 52 tests should pass.
 
 ---
 
 ## Smart Contracts
 
-### `AvalancheAttendanceNFT.sol`
+### `BuilderConnectPOAP.sol`
 
 ```solidity
-// Core functions:
-function mintAttendanceNFT() external                          // mint your NFT
-function setMintingOpen(bool _open) external onlyOwner         // organiser opens/closes minting
-function totalMinted() external view returns (uint256)         // how many minted so far
-function hasMinted(address) external view returns (bool)       // has this wallet minted?
+// Core functions
+function mintAttendanceNFT() external                        // mint your POAP NFT
+function tokenURI(uint256 tokenId) view returns (string)    // returns on-chain SVG metadata
+function setMintingOpen(bool _open) external onlyOwner       // organiser opens/closes minting
+function totalMinted() external view returns (uint256)       // how many minted so far
+function hasMinted(address) external view returns (bool)     // has this wallet minted?
+function checkMinted(address) external view returns (bool)   // alias for hasMinted
 ```
 
-**Events emitted:**
+**Events:**
 ```solidity
 event AttendanceMinted(address indexed attendee, uint256 tokenId)
 event MintingStatusChanged(bool isOpen)
-event TokenURIUpdated(string newURI)
+```
+
+**How on-chain art works:**
+```
+tokenURI(id)
+  → generateSVG(id)
+      → _svgHeader()      — defs, gradients, filters
+      → _svgBackground()  — deep dark bg + diagonal texture
+      → _svgStars()       — 20 stars seeded by keccak256(tokenId, i)
+      → _svgMountains()   — back range + sub-peaks + main "A" peak + snow
+      → _svgOverlays()    — gradient overlays for text legibility
+      → _svgBorder()      — VIP pass border + corner accent marks
+      → _svgText()        — all typography (event name, date, location, sponsors)
+  → Base64.encode(svg) → packed into JSON → Base64.encode(json)
+  → "data:application/json;base64,..."
 ```
 
 ---
@@ -191,14 +241,13 @@ event TokenURIUpdated(string newURI)
 ### `SessionToken.sol`
 
 ```solidity
-// Core functions:
-function claim() external                                               // claim 5 SESSION tokens
-function timeUntilNextClaim(address) external view returns (uint256)   // seconds until can claim
-function faucetBalance() external view returns (uint256)               // tokens left in faucet
-function refillFaucet(uint256) external onlyOwner                      // owner tops up the faucet
+function claim() external                                              // claim 5 SESSION
+function timeUntilNextClaim(address) external view returns (uint256)  // seconds until can claim
+function faucetBalance() external view returns (uint256)              // tokens left in faucet
+function refillFaucet(uint256) external onlyOwner                     // owner tops up faucet
 ```
 
-**Events emitted:**
+**Events:**
 ```solidity
 event TokensClaimed(address indexed claimant, uint256 amount)
 event FaucetRefilled(uint256 amount)
@@ -210,7 +259,7 @@ event FaucetRefilled(uint256 amount)
 
 ### 1. Get testnet AVAX
 
-Go to [faucet.avax.network](https://faucet.avax.network), select **Fuji C-Chain**, and paste your wallet address. You'll receive 2 AVAX — more than enough to deploy.
+Go to [faucet.avax.network](https://faucet.avax.network), select **Fuji (C-Chain)**, paste your wallet address. You'll receive 2 AVAX — more than enough.
 
 ### 2. Add Fuji to MetaMask
 
@@ -222,23 +271,21 @@ Go to [faucet.avax.network](https://faucet.avax.network), select **Fuji C-Chain*
 | Symbol | `AVAX` |
 | Explorer | `https://testnet.snowtrace.io` |
 
-Or visit [chainlist.org](https://chainlist.org/?search=fuji) and click **Add to MetaMask**.
+Or visit [chainlist.org](https://chainlist.org/?search=fuji) → **Add to MetaMask**.
 
 ### 3. Set your private key
 
-Create a `.env` file in the project root:
 ```bash
-echo "PRIVATE_KEY=0xyour_metamask_private_key_here" > .env
+echo "PRIVATE_KEY=0xyour_metamask_private_key_here" > contracts/.env
 ```
 
-> ⚠️ **Never commit your `.env` file.** Your `.gitignore` already excludes it. Use a dedicated workshop wallet with only testnet funds.
-
-Export your MetaMask private key: **MetaMask → ⋮ → Account Details → Export Private Key**
+> ⚠️ **Never commit `.env`.** It's inside `contracts/` and already excluded by `.gitignore`. Use a dedicated workshop wallet with only testnet funds.
+> Export from MetaMask: **⋮ → Account Details → Export Private Key**
 
 ### 4. Deploy
 
 ```bash
-source .env
+source contracts/.env
 
 forge script script/Deploy.s.sol \
   --rpc-url https://api.avax-test.network/ext/bc/C/rpc \
@@ -246,92 +293,107 @@ forge script script/Deploy.s.sol \
   --private-key $PRIVATE_KEY
 ```
 
-You'll see output like:
+Output:
 ```
-SessionToken deployed:  0x588675cC5357b57F1659eE4e0f6e881a47A1c3db
-AttendanceNFT deployed: 0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984
+SessionToken deployed:       0xf8BA517418C37b695F46F26Ffd8f472Cb05fFEFd
+BuilderConnectPOAP deployed: 0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7
 ```
 
-### 5. Open minting (run this live during the session)
+### 5. Open minting (run this LIVE during the session)
 
 ```bash
-cast send 0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984 \
+source contracts/.env
+
+cast send 0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7 \
   "setMintingOpen(bool)" true \
   --rpc-url https://api.avax-test.network/ext/bc/C/rpc \
   --private-key $PRIVATE_KEY
 ```
 
-> 💡 **Pro tip:** Run this command live on screen during the session. Students will see the Mint button activate in real time — it's a great moment.
+> 💡 Run this on screen in front of students — they'll see the Mint button activate in real time. Great moment.
 
 ---
 
 ## Running Tests
 
 ```bash
-# Run all tests
+# Run all 52 tests
 forge test
 
-# Run with verbose output (shows each test name)
+# Verbose output — shows each test name
 forge test -v
 
-# Run with extra verbosity (shows logs and traces)
+# Extra verbose — shows logs and call traces
 forge test -vvv
 
 # Run a specific test
 forge test --match-test test_NFT_AliceCanMint -vvv
 
 # Run only NFT tests
-forge test --match-contract WorkshopTest --match-test test_NFT
+forge test --match-test test_NFT
 
-# Show gas usage per test
+# Run only faucet tests
+forge test --match-test test_Token
+
+# Gas report
 forge test --gas-report
 ```
 
-### Test Coverage
+### Test Coverage — 52 tests
 
 ```
-AvalancheAttendanceNFT — 21 tests
-  ✓ Deployment (5)       — name, symbol, owner, initial state
-  ✓ Access control (5)   — onlyOwner guards on all admin functions
-  ✓ Minting (8)          — happy path, one-per-wallet, closed minting
-  ✓ Events (3)           — all events emit with correct args
+BuilderConnectPOAP — 34 tests
+  Deployment       (5)  — name, symbol, owner, minting closed, zero supply
+  Access control   (6)  — owner open/close, non-owner blocked, setHasMinted
+  Minting          (8)  — happy path, IDs increment, one-per-wallet, closed gate
+  On-chain SVG     (5)  — returns data, correct data: prefix, non-existent reverts,
+                          different tokens have different URIs, large enough for SVG
+  Events           (2)  — MintingStatusChanged on open and close
+  View functions   (2)  — checkMinted before and after
+  Integration      (1)  — full workshop session end-to-end
 
 SessionToken — 18 tests
-  ✓ Deployment (5)       — name, symbol, initial supply, constants
-  ✓ Claiming (7)         — happy path, cooldown, multi-user
-  ✓ Cooldown timer (3)   — timeUntilNextClaim before/after/expired
-  ✓ Owner controls (3)   — refillFaucet, access guard, event
+  Deployment       (6)  — name, symbol, supply, deployer balance, constants
+  Claiming         (7)  — happy path, emit, balance reduces, cooldown revert,
+                          claim after cooldown, two users, multiple claims accumulate
+  timeUntilNextClaim(4) — fresh wallet, non-zero after claim, zero after cooldown,
+                          decreases over time
+  Owner controls   (4)  — refill, emit, non-owner blocked, refill increases supply
 ```
 
 ---
 
 ## Frontend
 
-The entire frontend is a single `index.html` file — no framework, no build step, no `npm install`. Students open it directly in their browser.
+The entire frontend is a single `index.html` file. No framework, no build step, no `npm install`. Students open it directly in their browser.
 
-### Setup after deploying
-
-The contract addresses are already baked into `index.html`:
+### Contract addresses (already set)
 
 ```javascript
 const CFG = {
-  NFT_ADDRESS:    "0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984",
-  FAUCET_ADDRESS: "0x588675cC5357b57F1659eE4e0f6e881a47A1c3db",
+  NFT_ADDRESS:    "0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7",
+  FAUCET_ADDRESS: "0xf8BA517418C37b695F46F26Ffd8f472Cb05fFEFd",
   CHAIN_ID:       43113,
   EXPLORER:       "https://testnet.snowtrace.io",
 };
 ```
 
-If you redeploy, update these two addresses and you're done.
-
 ### Hosting options
 
 | Option | How |
 |---|---|
-| **Local** (simplest) | Just open `index.html` in Chrome |
-| **GitHub Pages** | Push to a repo → Settings → Pages → Deploy from branch |
-| **Vercel** | Drag and drop the file at [vercel.com/new](https://vercel.com/new) |
-| **IPFS** | Upload to [nft.storage](https://nft.storage) for fully decentralised hosting |
+| **Local** | Just open `index.html` in Chrome |
+| **GitHub Pages** | Push to repo → Settings → Pages → Deploy from branch |
+| **Vercel** | Drag and drop at [vercel.com/new](https://vercel.com/new) |
+
+### Viewing your NFT in MetaMask
+
+Since the art is fully on-chain, no IPFS upload is needed:
+1. Mint from the dApp
+2. Open MetaMask → **NFTs** tab → **Import NFT**
+3. Contract: `0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7`
+4. Token ID: your token number (starts at `0`)
+5. Your Builder Connect art appears instantly ✅
 
 ---
 
@@ -339,94 +401,91 @@ If you redeploy, update these two addresses and you're done.
 
 | Contract | Address | Network |
 |---|---|---|
-| `AvalancheAttendanceNFT` | [`0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984`](https://testnet.snowtrace.io/address/0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984) | Fuji Testnet |
-| `SessionToken` | [`0x588675cC5357b57F1659eE4e0f6e881a47A1c3db`](https://testnet.snowtrace.io/address/0x588675cC5357b57F1659eE4e0f6e881a47A1c3db) | Fuji Testnet |
+| `BuilderConnectPOAP` | [`0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7`](https://testnet.snowtrace.io/address/0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7) | Fuji Testnet |
+| `SessionToken` | [`0xf8BA517418C37b695F46F26Ffd8f472Cb05fFEFd`](https://testnet.snowtrace.io/address/0xf8BA517418C37b695F46F26Ffd8f472Cb05fFEFd) | Fuji Testnet |
 
 ---
 
 ## Workshop Flow
 
-Here's the recommended session structure (60–90 minutes):
+Recommended session structure — **90 minutes:**
 
 ```
 00:00  Introduction (10 min)
-       • What is Avalanche? Why the C-Chain?
-       • What is a smart contract?
-       • Install MetaMask, get Fuji AVAX from faucet
+       - What is Avalanche? Why the C-Chain?
+       - What is a smart contract?
+       - Install MetaMask, add Fuji testnet, get AVAX from faucet
 
 00:10  Contract Walkthrough (20 min)
-       • Walk through SessionToken.sol line by line
-       • Walk through AvalancheAttendanceNFT.sol
-       • Show OpenZeppelin imports and what they provide
+       - Walk through SessionToken.sol line by line
+       - Walk through BuilderConnectPOAP.sol
+       - Show the on-chain SVG generator — explain why this beats IPFS
+       - Show OpenZeppelin imports
 
-00:30  Live Deployment (15 min)
-       • Run forge script live on screen
-       • Show the tx on Snowtrace
-       • Explain what "deploying" means (storing bytecode on-chain)
+00:30  Live Deployment (10 min)
+       - Run forge script live on screen
+       - Show both txs confirming on Snowtrace
+       - Explain what "deploying" means (storing bytecode on-chain)
 
-00:45  dApp Demo (10 min)
-       • Open index.html
-       • Connect MetaMask wallet
-       • Claim SESSION tokens — show tx confirming in MetaMask
+00:40  dApp Demo (10 min)
+       - Open index.html
+       - Connect MetaMask wallet
+       - Claim SESSION tokens — show tx in MetaMask
 
-00:55  LIVE MOMENT — Open Minting (5 min)
-       • Run setMintingOpen(true) cast command on screen
-       • Students see the Mint button activate in real time ← great moment
+00:50  LIVE MOMENT — Open Minting (2 min)
+       - Run cast send setMintingOpen(true) on screen
+       - Students watch the Mint button activate in real time ← great moment
 
-01:00  Students Mint Their NFTs (15 min)
-       • Every student connects and mints
-       • Watch the live counter go up
-       • View their NFT on Snowtrace
+00:52  Students Mint Their NFTs (18 min)
+       - Every student connects and mints
+       - Live counter goes up in real time
+       - Import NFT into MetaMask — art shows instantly, no IPFS needed
 
-01:15  Q&A + Next Steps (10 min)
-       • How would you build on top of this?
-       • What changes would make this production-ready?
-       • Resources for going deeper
+01:10  Q&A + Next Steps (20 min)
+       - How would you build on top of this?
+       - What makes this production-ready vs testnet?
+       - Resources for going deeper
 ```
 
 ---
 
 ## Troubleshooting
 
-**`forge compile` fails with `Counters.sol not found`**
-> OpenZeppelin v5 removed `Counters.sol`. Replace `Counters.Counter` with a plain `uint256`. See the contract source — it's already fixed.
+**`forge compile` fails with `Stack too deep`**
+> Add `via_ir = true` to `foundry.toml`. The SVG generator uses many local variables that exceed the EVM's 16-slot stack limit. `via_ir` routes through Yul to solve this.
+
+**`forge compile` fails with `Contract size limit exceeded`**
+> Make sure `optimizer = true` and `optimizer_runs = 200` are set in `foundry.toml`, then run `forge clean && forge build`.
+
+**`forge compile` fails with `Invalid character in string`**
+> A Unicode character (`—`, `·`, `→`, `◆`) is in a plain string literal. Either replace with ASCII (`-`, `.`, `->`, `*`) or prefix the string with `unicode"..."`.
 
 **MetaMask shows wrong network**
-> Open MetaMask → Networks → Add Avalanche Fuji Testnet manually using the values in the [Deployment](#deployment) section, or use [chainlist.org](https://chainlist.org/?search=fuji).
+> Open MetaMask → Networks → Add Avalanche Fuji Testnet using the values in the [Deployment](#deployment) section, or use [chainlist.org](https://chainlist.org/?search=fuji).
 
-**`claim()` reverts with "Slow down!"**
+**Claim reverts with "Slow down!"**
 > The 15-minute cooldown hasn't passed. The progress bar in the dApp shows the exact time remaining.
 
-**`mintAttendanceNFT()` reverts with "Minting is not open yet"**
-> The organiser needs to run the `setMintingOpen(true)` cast command first.
+**Mint reverts with "Minting is not open yet"**
+> Run the `cast send setMintingOpen(true)` command from the [Deployment](#deployment) section.
+
+**NFT doesn't show in MetaMask after minting**
+> Go to MetaMask → NFTs → Import NFT → paste the contract address and your token ID. Since art is on-chain it will render immediately — no IPFS step needed.
 
 **`forge script` fails with "insufficient funds"**
 > Get more testnet AVAX from [faucet.avax.network](https://faucet.avax.network). Deployment costs roughly 0.01–0.05 AVAX.
-
-**`window.ethereum` not found in browser console**
-> MetaMask is not installed or not enabled for this page. Install from [metamask.io](https://metamask.io).
-
----
-
-## Contributing
-
-Pull requests are welcome. For major changes, open an issue first to discuss what you'd like to change. Please make sure all tests pass before submitting:
-
-```bash
-forge test
-```
 
 ---
 
 ## License
 
-MIT © Avalanche Builders Club
+MIT © Blockchain Builders Club · Builder Connect 2026
 
 ---
 
 <div align="center">
 
-Built with ❤️ for the Avalanche ecosystem
+Built with ❤️ for the Avalanche ecosystem · Ho Technical University, Ghana
 
 [Avalanche Docs](https://docs.avax.network) · [Foundry Book](https://book.getfoundry.sh) · [OpenZeppelin](https://openzeppelin.com/contracts) · [ethers.js](https://docs.ethers.org/v6/)
 

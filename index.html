@@ -286,10 +286,10 @@ h1 em { color: var(--red); font-style: normal; }
 .nft-card:hover { border-color: var(--red-line); }
 
 .art-zone {
-  position: relative; height: 240px;
+  position: relative; height: 380px;
   overflow: hidden; display: flex;
   align-items: center; justify-content: center;
-  background: #050608;
+  background: #050306;
 }
 .art-zone canvas {
   position: absolute; inset: 0;
@@ -493,6 +493,36 @@ code { font-family: var(--mono); font-size: 10px; color: var(--red); }
   letter-spacing: 1px; text-transform: uppercase; margin-bottom: 14px;
 }
 
+/* ── DOWNLOAD BUTTON ───────────────────────────────────── */
+.dl-btn {
+  width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 11px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(232,65,66,0.12);
+  border-bottom: 1px solid rgba(232,65,66,0.12);
+  color: rgba(232,65,66,0.6);
+  font-family: var(--mono); font-size: 10px; letter-spacing: 1.2px;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.dl-btn:hover {
+  background: rgba(232,65,66,0.06);
+  color: rgba(232,65,66,0.9);
+}
+.dl-btn:active { background: rgba(232,65,66,0.1); }
+.dl-icon {
+  font-size: 13px; line-height: 1;
+  transition: transform .2s;
+}
+.dl-btn:hover .dl-icon { transform: translateY(2px); }
+
+/* disabled state — before wallet connects */
+.dl-btn:disabled {
+  opacity: .3; cursor: not-allowed;
+}
+
 /* ── CONFETTI PIECES ───────────────────────────────────── */
 /* spawned by JS when someone successfully mints an NFT */
 .cf {
@@ -615,14 +645,24 @@ code { font-family: var(--mono); font-size: 10px; color: var(--red); }
         <div class="art-token-id" id="artId">#?</div>
       </div>
 
+      <!--
+        Download button — exports the canvas as a full-res PNG.
+        Use this to save the art, upload to nft.storage (IPFS),
+        then call setDefaultTokenURI() to make it show in MetaMask.
+      -->
+      <button class="dl-btn" onclick="downloadNFT()" id="dlBtn">
+        <span class="dl-icon">↓</span>
+        DOWNLOAD NFT ART AS PNG
+      </button>
+
       <div class="nft-meta">
-        <div class="nft-name">Avalanche Builder <span id="cardNum">#?</span></div>
-        <div class="nft-sub">Web3 Onboarding · 2025 · Fuji C-Chain</div>
+        <div class="nft-name">Builder Connect <span id="cardNum">#?</span></div>
+        <div class="nft-sub">April 29, 2026 · Ho Technical University, Ghana</div>
         <div class="traits">
-          <span class="trait">Session 2025</span>
-          <span class="trait">Fuji Testnet</span>
-          <span class="trait">Web3 Onboarding</span>
-          <span class="trait">C-Chain</span>
+          <span class="trait">Builder Connect</span>
+          <span class="trait">April 29 2026</span>
+          <span class="trait">Ho, Ghana</span>
+          <span class="trait">Fuji C-Chain</span>
         </div>
       </div>
     </div>
@@ -647,7 +687,7 @@ code { font-family: var(--mono); font-size: 10px; color: var(--red); }
       -->
       <div class="drow">
         <span class="dk">Contract</span>
-        <span class="dv" id="nftAddr">0x4DEa…c984</span>
+        <span class="dv" id="nftAddr">Deploy to get address</span>
       </div>
       <div class="drow">
         <span class="dk">Your wallet</span>
@@ -824,11 +864,13 @@ code { font-family: var(--mono); font-size: 10px; color: var(--red); }
 // ════════════════════════════════════════════════════════════
 
 const CFG = {
-  // AvalancheAttendanceNFT.sol — deployed by forge script
-  NFT_ADDRESS: "0x4DEa3264C01cE4e095b24E25FFDec204Ac07c984",
+  // BuilderConnectPOAP.sol — paste NEW address here after redeploying
+  // The old contract (0x4DEa…) used IPFS. This new one has art on-chain.
+  // Run: forge script script/Deploy.s.sol --broadcast ... to get new address
+  NFT_ADDRESS: "0x4a3ab5876f46Cc49896B3C42e53C3380a20b13f7",
 
-  // SessionToken.sol — deployed by forge script
-  FAUCET_ADDRESS: "0x588675cC5357b57F1659eE4e0f6e881a47A1c3db",
+  // SessionToken.sol 
+  FAUCET_ADDRESS: "0xf8BA517418C37b695F46F26Ffd8f472Cb05fFEFd",
 
   // Avalanche Fuji Testnet chain ID
   CHAIN_ID: 43113,
@@ -844,12 +886,15 @@ const CFG = {
   functions we actually call from the frontend.
 */
 
-// Functions we need from AvalancheAttendanceNFT.sol
+// Functions we need from BuilderConnectPOAP.sol
+// NOTE: No setDefaultTokenURI anymore — art is generated on-chain.
+//       tokenURI() returns a full data: URI with embedded SVG. No IPFS needed.
 const NFT_ABI = [
-  "function mintAttendanceNFT() external",             // mint an NFT
+  "function mintAttendanceNFT() external",             // mint the POAP NFT
   "function hasMinted(address) view returns (bool)",   // has this wallet minted?
   "function totalMinted() view returns (uint256)",     // total supply minted so far
   "function mintingOpen() view returns (bool)",        // is minting currently open?
+  "function tokenURI(uint256) view returns (string)",  // returns on-chain SVG metadata
 ];
 
 // Functions we need from SessionToken.sol
@@ -878,121 +923,322 @@ function drawNFT(tokenId) {
   const canvas = document.getElementById("nftCanvas");
   if (!canvas) return;
 
-  // Match canvas pixel size to its CSS display size
-  canvas.width  = canvas.offsetWidth  || 440;
-  canvas.height = canvas.offsetHeight || 240;
+  // ── CANVAS SETUP ──────────────────────────────────────────
+  // Use 2x pixel ratio for sharp rendering on retina/HiDPI screens
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.offsetWidth  || 440;
+  const cssH = canvas.offsetHeight || 380; // taller card = more room for details
+  canvas.width  = cssW * dpr;
+  canvas.height = cssH * dpr;
+  canvas.style.width  = cssW + "px";
+  canvas.style.height = cssH + "px";
   const W = canvas.width, H = canvas.height;
   const ctx = canvas.getContext("2d");
+  ctx.scale(dpr, dpr); // scale all drawing ops to match DPR
+  const w = cssW, h = cssH; // use CSS units from here on
+
   const tid = tokenId || 0;
 
-  // Seeded random — same tokenId always gives same values
-  // This means every NFT is unique but deterministic
+  // ── EVENT DETAILS baked into the art ──────────────────────
+  const EVENT = {
+    name:     "BUILDER CONNECT",
+    date:     "APRIL 29, 2026",
+    location: "HO TECHNICAL UNIVERSITY · GHANA",
+    sponsors: ["TIPPIKL", "AVALANCHE", "BLOCKCHAIN BUILDERS CLUB"],
+    network:  "AVALANCHE FUJI TESTNET",
+  };
+
+  // ── SEEDED RNG ────────────────────────────────────────────
+  // Deterministic pseudo-random so same token ID = same art
   const rng = (i) => (Math.sin(tid * 9301 + i * 49297 + 233) * 0.5 + 0.5);
 
-  // 1. Sky — deep space to crimson horizon
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0,   "#030408");
-  sky.addColorStop(.55, "#100404");
-  sky.addColorStop(1,   "#1C0505");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, H);
+  // ════════════════════════════════════════════════════════
+  //  LAYER 1 — DEEP BACKGROUND
+  //  Rich near-black with a warm red undertone (not cold grey)
+  // ════════════════════════════════════════════════════════
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0,   "#050306");
+  bg.addColorStop(0.5, "#0C0405");
+  bg.addColorStop(1,   "#110305");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
 
-  // 2. Aurora shimmer — 3 overlapping radial glows
-  for (let i = 0; i < 3; i++) {
-    const ax = rng(i * 10) * W;
-    const ag = ctx.createRadialGradient(ax, H * .38, 0, ax, H * .38, W * .44);
-    ag.addColorStop(0, `rgba(232,65,66,${.03 + rng(i) * .06})`);
-    ag.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = ag;
-    ctx.fillRect(0, 0, W, H);
+  // ── Fine diagonal line texture (luxury feel) ──────────────
+  ctx.save();
+  ctx.globalAlpha = 0.03;
+  for (let x = -h; x < w + h; x += 6) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + h, h);
+    ctx.strokeStyle = "#FF4444";
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
   }
+  ctx.restore();
 
-  // 3. Stars — seeded positions so same token → same stars
-  for (let i = 0; i < 95; i++) {
-    const sx = rng(i * 3 + 1) * W;
-    const sy = rng(i * 3 + 2) * H * 0.62;
-    const sr = rng(i * 3 + 3) < 0.1 ? 1.3 : 0.55;
+  // ════════════════════════════════════════════════════════
+  //  LAYER 2 — STARS (unique per token ID)
+  // ════════════════════════════════════════════════════════
+  for (let i = 0; i < 80; i++) {
+    const sx = rng(i * 3 + 1) * w;
+    const sy = rng(i * 3 + 2) * h * 0.55;
+    const sr = rng(i * 3 + 3) < 0.08 ? 1.2 : 0.5;
+    const sa = 0.25 + rng(i) * 0.6;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255,255,255,${0.3 + rng(i) * 0.65})`;
+    ctx.fillStyle = `rgba(255,255,255,${sa})`;
     ctx.fill();
   }
 
-  // 4. Red glow at the base (lava / rising sun effect)
-  const glow = ctx.createRadialGradient(W/2, H, 0, W/2, H, W * .7);
-  glow.addColorStop(0,   "rgba(232,65,66,0.3)");
-  glow.addColorStop(0.6, "rgba(232,65,66,0.05)");
-  glow.addColorStop(1,   "rgba(0,0,0,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+  // ════════════════════════════════════════════════════════
+  //  LAYER 3 — RED AURORA GLOWS (atmospheric depth)
+  // ════════════════════════════════════════════════════════
+  for (let i = 0; i < 3; i++) {
+    const ax = (0.2 + rng(i * 7) * 0.6) * w;
+    const ay = h * (0.3 + rng(i * 3) * 0.2);
+    const ag = ctx.createRadialGradient(ax, ay, 0, ax, ay, w * 0.5);
+    ag.addColorStop(0, `rgba(220,40,40,${0.06 + rng(i) * 0.07})`);
+    ag.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = ag;
+    ctx.fillRect(0, 0, w, h);
+  }
 
-  // 5. Back mountain range — dark silhouette
+  // ════════════════════════════════════════════════════════
+  //  LAYER 4 — MOUNTAIN SCENE (lower 45% of card)
+  //  Back range → main Avalanche "A" peak → sub peaks
+  // ════════════════════════════════════════════════════════
+  const mBase = h * 0.55; // where mountains start
+
+  // Red horizon glow behind the mountains
+  const horizonGlow = ctx.createRadialGradient(w/2, h, 0, w/2, h, w * 0.75);
+  horizonGlow.addColorStop(0,   "rgba(232,65,66,0.45)");
+  horizonGlow.addColorStop(0.5, "rgba(232,65,66,0.08)");
+  horizonGlow.addColorStop(1,   "rgba(0,0,0,0)");
+  ctx.fillStyle = horizonGlow;
+  ctx.fillRect(0, 0, w, h);
+
+  // Back mountain range silhouette
   ctx.beginPath();
-  ctx.moveTo(0, H);
-  [[.05,.72],[.18,.42],[.3,.66],[.45,.28],[.58,.55],[.72,.18],[.85,.5],[.95,.36],[1,.56]]
-    .forEach(([x, y]) => ctx.lineTo(W*x, H*y));
-  ctx.lineTo(W, H);
+  ctx.moveTo(0, h);
+  [ [0,.98],[.06,.72],[.16,.50],[.28,.70],[.40,.38],[.52,.62],[.64,.28],[.76,.52],[.88,.42],[1,.60],[1,.98] ]
+    .forEach(([x, y]) => ctx.lineTo(w*x, mBase + (h - mBase)*y*0.7));
   ctx.closePath();
-  ctx.fillStyle = "rgba(18,5,5,0.92)";
+  ctx.fillStyle = "rgba(14,4,4,0.95)";
   ctx.fill();
 
-  // 6. Main "A" peak — the Avalanche logo shape
+  // LEFT sub-peak
   ctx.beginPath();
-  ctx.moveTo(W * 0.28, H);
-  ctx.lineTo(W * 0.50, H * 0.10);  // apex
-  ctx.lineTo(W * 0.72, H);
+  ctx.moveTo(0, h);
+  ctx.lineTo(w*0.04, h);
+  ctx.lineTo(w*0.22, mBase + (h-mBase)*0.25);
+  ctx.lineTo(w*0.36, mBase + (h-mBase)*0.60);
+  ctx.lineTo(w*0.28, h);
   ctx.closePath();
-  const peakGrad = ctx.createLinearGradient(W*.5, H*.1, W*.5, H);
-  peakGrad.addColorStop(0, "#FF4444");
-  peakGrad.addColorStop(1, "#C53030");
-  ctx.fillStyle = peakGrad;
+  ctx.fillStyle = "rgba(160,22,22,0.65)";
   ctx.fill();
 
-  // 7. Snow cap on the apex
+  // RIGHT sub-peak
   ctx.beginPath();
-  ctx.moveTo(W * 0.50,  H * 0.10);
-  ctx.lineTo(W * 0.435, H * 0.30);
-  ctx.lineTo(W * 0.565, H * 0.30);
+  ctx.moveTo(w, h);
+  ctx.lineTo(w*0.96, h);
+  ctx.lineTo(w*0.78, mBase + (h-mBase)*0.25);
+  ctx.lineTo(w*0.64, mBase + (h-mBase)*0.60);
+  ctx.lineTo(w*0.72, h);
   ctx.closePath();
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.fillStyle = "rgba(160,22,22,0.65)";
   ctx.fill();
 
-  // Snow shadow for depth
+  // MAIN Avalanche "A" peak — gradient red
+  const apex = { x: w * 0.5, y: mBase - (h - mBase) * 0.18 };
   ctx.beginPath();
-  ctx.moveTo(W * 0.435, H * 0.30);
-  ctx.lineTo(W * 0.50,  H * 0.22);
-  ctx.lineTo(W * 0.50,  H * 0.10);
+  ctx.moveTo(w * 0.26, h);
+  ctx.lineTo(apex.x, apex.y);
+  ctx.lineTo(w * 0.74, h);
   ctx.closePath();
-  ctx.fillStyle = "rgba(180,180,200,0.35)";
+  const peakG = ctx.createLinearGradient(apex.x, apex.y, apex.x, h);
+  peakG.addColorStop(0, "#FF5252");
+  peakG.addColorStop(0.5, "#E84142");
+  peakG.addColorStop(1, "#B71C1C");
+  ctx.fillStyle = peakG;
   ctx.fill();
 
-  // 8. Left sub-peak
+  // Snow cap
+  const snowBase = apex.y + (h - apex.y) * 0.22;
   ctx.beginPath();
-  ctx.moveTo(W*.06,H); ctx.lineTo(W*.24,H*.38); ctx.lineTo(W*.38,H*.62); ctx.lineTo(W*.28,H);
+  ctx.moveTo(apex.x, apex.y);
+  ctx.lineTo(apex.x - (w * 0.74 - apex.x) * 0.22 * (snowBase - apex.y)/(h - apex.y), snowBase);
+  ctx.lineTo(apex.x + (w * 0.74 - apex.x) * 0.22 * (snowBase - apex.y)/(h - apex.y), snowBase);
   ctx.closePath();
-  ctx.fillStyle = "rgba(185,28,28,0.72)";
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.fill();
 
-  // 9. Right sub-peak
+  // Snow cap shadow line (depth)
   ctx.beginPath();
-  ctx.moveTo(W*.94,H); ctx.lineTo(W*.76,H*.38); ctx.lineTo(W*.62,H*.62); ctx.lineTo(W*.72,H);
+  ctx.moveTo(apex.x, apex.y);
+  ctx.lineTo(apex.x, snowBase);
+  ctx.lineTo(apex.x - (w * 0.74 - apex.x) * 0.22 * (snowBase - apex.y)/(h - apex.y), snowBase);
   ctx.closePath();
-  ctx.fillStyle = "rgba(185,28,28,0.72)";
+  ctx.fillStyle = "rgba(160,160,190,0.3)";
   ctx.fill();
 
-  // 10. Fade-to-black at the very bottom
-  const fade = ctx.createLinearGradient(0, H*.78, 0, H);
-  fade.addColorStop(0, "rgba(6,7,9,0)");
-  fade.addColorStop(1, "rgba(6,7,9,0.96)");
-  ctx.fillStyle = fade;
-  ctx.fillRect(0, H*.78, W, H);
+  // ════════════════════════════════════════════════════════
+  //  LAYER 5 — DARK GRADIENT OVERLAYS
+  //  Top overlay (for text legibility) + bottom fade
+  // ════════════════════════════════════════════════════════
 
-  // 11. Ghost token ID watermark behind everything
-  ctx.font = `800 ${H*.36}px 'Syne',sans-serif`;
-  ctx.fillStyle = "rgba(255,255,255,0.022)";
+  // Top-to-transparent overlay — makes header text pop
+  const topFade = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+  topFade.addColorStop(0,   "rgba(5,3,6,0.88)");
+  topFade.addColorStop(1,   "rgba(5,3,6,0)");
+  ctx.fillStyle = topFade;
+  ctx.fillRect(0, 0, w, h * 0.45);
+
+  // Bottom-to-transparent — makes footer text pop
+  const botFade = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  botFade.addColorStop(0, "rgba(5,3,6,0)");
+  botFade.addColorStop(1, "rgba(5,3,6,0.96)");
+  ctx.fillStyle = botFade;
+  ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+  // ════════════════════════════════════════════════════════
+  //  LAYER 6 — CARD BORDER (luxury gold-tinted red line)
+  // ════════════════════════════════════════════════════════
+  const borderPad = 10;
+  ctx.strokeStyle = "rgba(232,65,66,0.45)";
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(borderPad, borderPad, w - borderPad*2, h - borderPad*2);
+
+  // Corner accent marks (VIP pass detail)
+  const cSize = 14;
+  const corners = [
+    [borderPad, borderPad],
+    [w - borderPad, borderPad],
+    [borderPad, h - borderPad],
+    [w - borderPad, h - borderPad],
+  ];
+  ctx.strokeStyle = "#E84142";
+  ctx.lineWidth = 1.5;
+  corners.forEach(([cx, cy]) => {
+    const sx = cx === borderPad ? 1 : -1;
+    const sy = cy === borderPad ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(cx + sx * cSize, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + sy * cSize);
+    ctx.stroke();
+  });
+
+  // ════════════════════════════════════════════════════════
+  //  LAYER 7 — TYPOGRAPHY
+  //  Top section: POAP badge + event name + token number
+  //  Bottom section: date + location + sponsors
+  // ════════════════════════════════════════════════════════
+
+  // ── POAP label pill (top left) ───────────────────────────
+  const pillX = 22, pillY = 22, pillW = 88, pillH = 18, pillR = 4;
+  ctx.fillStyle = "rgba(232,65,66,0.15)";
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillR);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(232,65,66,0.5)";
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillR);
+  ctx.stroke();
+  ctx.fillStyle = "#E84142";
+  ctx.font = "500 9px 'DM Mono', monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`#${tid}`, W/2, H*.82);
+  ctx.fillText("PROOF OF ATTENDANCE", pillX + pillW/2, pillY + pillH/2);
+
+  // ── Token number (top right) ─────────────────────────────
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.font = `700 ${h * 0.065}px 'Syne', sans-serif`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "top";
+  ctx.fillText(`#${String(tid).padStart(3,"0")}`, w - 22, 20);
+
+  // ── Event name (main title) ──────────────────────────────
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+
+  // "BUILDER" — large white
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = `800 ${h * 0.095}px 'Syne', sans-serif`;
+  ctx.fillText("BUILDER", 22, 52);
+
+  // "CONNECT" — red, slightly smaller
+  ctx.fillStyle = "#E84142";
+  ctx.font = `800 ${h * 0.085}px 'Syne', sans-serif`;
+  ctx.fillText("CONNECT", 22, 52 + h * 0.095 + 2);
+
+  // ── Thin red divider line ────────────────────────────────
+  const divY = h * 0.49;
+  ctx.beginPath();
+  ctx.moveTo(22, divY);
+  ctx.lineTo(w - 22, divY);
+  ctx.strokeStyle = "rgba(232,65,66,0.25)";
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+
+  // ── Date & Location (bottom strip) ──────────────────────
+  const bottomY = h * 0.835;
+
+  // Date pill
+  const dPillW = 118, dPillH = 17, dPillR = 3;
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  ctx.beginPath();
+  ctx.roundRect(22, bottomY - 2, dPillW, dPillH, dPillR);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.font = "500 9.5px 'DM Mono', monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(EVENT.date, 28, bottomY + dPillH/2 - 2);
+
+  // Location
+  ctx.fillStyle = "rgba(255,255,255,0.38)";
+  ctx.font = "400 8.5px 'DM Mono', monospace";
+  ctx.textBaseline = "top";
+  ctx.fillText(EVENT.location, 22, bottomY + dPillH + 5);
+
+  // ── Sponsors row ─────────────────────────────────────────
+  const spY = h - 24;
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.font = "500 7.5px 'DM Mono', monospace";
+  ctx.textBaseline = "middle";
+
+  // "POWERED BY" label
+  ctx.fillStyle = "rgba(232,65,66,0.6)";
+  ctx.textAlign = "left";
+  ctx.fillText("POWERED BY", 22, spY);
+
+  // Sponsor names separated by a diamond
+  const spNames = EVENT.sponsors.join("  ◆  ");
+  ctx.fillStyle = "rgba(255,255,255,0.5)";
+  ctx.font = "500 7px 'DM Mono', monospace";
+  ctx.fillText(spNames, 22, spY + 11);
+
+  // ── Network badge (bottom right) ─────────────────────────
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(232,65,66,0.4)";
+  ctx.font = "400 7px 'DM Mono', monospace";
+  ctx.fillText(EVENT.network, w - 22, spY + 11);
+
+  // ════════════════════════════════════════════════════════
+  //  LAYER 8 — AVALANCHE "A" LOGO WATERMARK
+  //  Large ghost mark centered, gives a branded depth effect
+  // ════════════════════════════════════════════════════════
+  ctx.globalAlpha = 0.04;
+  const lx = w / 2, ly = h * 0.38, ls = h * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(lx - ls*0.45, ly + ls*0.5);
+  ctx.lineTo(lx, ly - ls*0.5);
+  ctx.lineTo(lx + ls*0.45, ly + ls*0.5);
+  ctx.closePath();
+  ctx.fillStyle = "#E84142";
+  ctx.fill();
+  ctx.globalAlpha = 1.0;
 }
 
 // Draw on load and whenever the window resizes
@@ -1330,6 +1576,50 @@ function launchConfetti() {
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 4200);
   }
+}
+
+// ════════════════════════════════════════════════════════════
+//  DOWNLOAD NFT ART
+//  Exports the canvas as a full-resolution PNG file.
+//  Steps after downloading:
+//    1. Upload the PNG to https://nft.storage (free, IPFS)
+//    2. Create metadata.json with "image": "ipfs://YOUR_CID"
+//    3. Upload metadata.json to nft.storage too
+//    4. Run: cast send <NFT_CONTRACT> "setDefaultTokenURI(string)"
+//            "ipfs://METADATA_CID" --rpc-url ... --private-key ...
+//    5. Import NFT into MetaMask — it will now show your art!
+// ════════════════════════════════════════════════════════════
+function downloadNFT() {
+  const canvas  = document.getElementById("nftCanvas");
+  const tokenId = document.getElementById("cardNum").textContent || "#?";
+
+  // Create a temporary offscreen canvas at 2x size for extra sharpness
+  const exportCanvas = document.createElement("canvas");
+  const scale = 2;
+  exportCanvas.width  = canvas.offsetWidth  * scale;
+  exportCanvas.height = canvas.offsetHeight * scale;
+
+  const exportCtx = exportCanvas.getContext("2d");
+
+  // Scale up and draw the current canvas onto the export canvas
+  exportCtx.scale(scale, scale);
+  exportCtx.drawImage(canvas, 0, 0, canvas.offsetWidth, canvas.offsetHeight);
+
+  // Trigger download
+  const link     = document.createElement("a");
+  link.download  = `builder-connect-nft-${tokenId.replace("#","")}.png`;
+  link.href      = exportCanvas.toDataURL("image/png", 1.0);
+  link.click();
+
+  // Brief visual feedback on the button
+  const btn = document.getElementById("dlBtn");
+  const original = btn.innerHTML;
+  btn.innerHTML = `<span class="dl-icon">✓</span> SAVED TO DOWNLOADS`;
+  btn.style.color = "rgba(22,163,74,0.8)";
+  setTimeout(() => {
+    btn.innerHTML = original;
+    btn.style.color = "";
+  }, 2500);
 }
 
 // ── AUTO-RECONNECT ───────────────────────────────────────────
